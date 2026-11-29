@@ -25,10 +25,11 @@
     const str = 'N:' + SEATS.map(s => handStr(deal[s])).join(' ');
     const dp = m.allocateUTF8(str);
     const rp = m._malloc(13 * 3 * 4);
-    for (let i = 0; i < 13; i++) m.setValue(rp + i * 4, -1, 'i32');
+    for (let i = 0; i < 13 * 3; i++) m.setValue(rp + i * 4, -1, 'i32'); // 結果の欄をすべて -1 に（失敗したとき前のごみを読まない）
     const c = i => trick[i] ? [SUIT[trick[i].suit], RANK[trick[i].rank]] : [0, 0];
     const first = SEATS[(SEATS.indexOf(toPlay) - trick.length + 8) % 4];
-    m._dds_solve_board(TRUMP[trump], SEATS.indexOf(first), ...c(0), ...c(1), ...c(2), dp, rp);
+    const rc = m._dds_solve_board(TRUMP[trump], SEATS.indexOf(first), ...c(0), ...c(1), ...c(2), dp, rp);
+    if (typeof rc === 'number' && rc < 0) { m._free(rp); m._free(dp); throw new Error('DDSのエラー ' + rc + '：' + str); }
     let best = 0;
     for (let i = 0; i < 13; i++) {
       const at = rp + i * 12, rank = m.getValue(at, 'i32');
@@ -45,10 +46,11 @@
     const str = 'N:' + SEATS.map(s => handStr(deal[s])).join(' ');
     const dp = m.allocateUTF8(str);
     const rp = m._malloc(13 * 3 * 4);
-    for (let i = 0; i < 13; i++) m.setValue(rp + i * 4, -1, 'i32');
+    for (let i = 0; i < 13 * 3; i++) m.setValue(rp + i * 4, -1, 'i32'); // 結果の欄をすべて -1 に（失敗したとき前のごみを読まない）
     const c = i => trick[i] ? [SUIT[trick[i].suit], RANK[trick[i].rank]] : [0, 0];
     const first = SEATS[(SEATS.indexOf(toPlay) - trick.length + 8) % 4];
-    m._dds_solve_board(TRUMP[trump], SEATS.indexOf(first), ...c(0), ...c(1), ...c(2), dp, rp);
+    const rc = m._dds_solve_board(TRUMP[trump], SEATS.indexOf(first), ...c(0), ...c(1), ...c(2), dp, rp);
+    if (typeof rc === 'number' && rc < 0) { m._free(rp); m._free(dp); throw new Error('DDSのエラー ' + rc + '：' + str); }
     const out = [], SU = ['S', 'H', 'D', 'C'], RK = { 10: 'T', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
     for (let i = 0; i < 13; i++) {
       const at = rp + i * 12, rank = m.getValue(at, 'i32');

@@ -289,6 +289,7 @@
         tr.push(await solve(D, [lead], partner(decl), trump));
       }
       const sb = bestLevel(tr, strain, decl, cfg, reach);
+      if (cfg.debug) console.log('DD', strain, decl, tr.join(','), sb.c && sb.c.level, Math.round(sb.exp));
       perStrain.push({ strain, decl, lays, tr, ...sb });
       if (sb.exp > best.exp) best = sb;
     }
@@ -302,6 +303,7 @@
       const rows = x.lays.map((L, k) => ({ L, t: x.tr[k], lead: leadCard(L[leader], trump, bidsOf2(auction, dealer, partner(leader)), [...bidsOf2(auction, dealer, x.decl), ...bidsOf2(auction, dealer, partner(x.decl))]) }));
       await sdRows(rows, need, x.decl, trump, cfg);
       const tr = rows.map(r => r.q == null ? r.t : { t: r.t, q: r.q });
+      if (cfg.debug) console.log('SD', x.strain, x.decl, 'DD', x.tr.join(','), '→', tr.map(v => typeof v === 'number' ? v : v.t + '(' + v.q + ')').join(','));
       const sb = bestLevel(tr, x.strain, x.decl, { ...cfg, sdMode: true }, reach);
       if (sb.exp > best.exp) best = sb;
     }
