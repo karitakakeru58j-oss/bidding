@@ -7,7 +7,10 @@
 (function (root) {
   const E = typeof module !== 'undefined' && module.exports ? require('./engine.js') : root.BridgeEngine;
   const SEATS = ['N', 'E', 'S', 'W'], SUITS = ['S', 'H', 'D', 'C'], RANKS = 'AKQJT98765432';
-  const CONFIG = { layouts: 16, MARGIN0: 0.75, MINUS1: 0.1 };
+  // sd：シングルダミーの試算をする（solveAll を渡したとき）。worlds＝ディクレアラーが考える敵の手の数。sdStrains＝試算し直すスートの数。
+  //   シングルダミーのときは、余裕0のメイク・1ダウンの割引（MARGIN0・MINUS1）は使わない（当てものの失敗は試算に入っている）
+  // sdMax：1つのコントラクトでシングルダミーを試算する配りの上限（それ以上は試算した配りでの成功の割合を当てはめる）
+  const CONFIG = { layouts: 16, MARGIN0: 0.75, MINUS1: 0.1, worlds: 6, sdStrains: 2, sdMax: 4 };
   const next = s => SEATS[(SEATS.indexOf(s) + 1) % 4];
   const partner = s => SEATS[(SEATS.indexOf(s) + 2) % 4];
   const side = s => (s === 'N' || s === 'S') ? 'NS' : 'EW';
@@ -104,6 +107,110 @@
   }
   const toCards = deal => { const D = {}; for (const s of SEATS) { D[s] = []; for (const su of SUITS) for (const r of deal[s][su]) D[s].push({ suit: su, rank: r }); } return D; };
 
+  // ===== シングルダミー（ディクレアラーは敵の手を見ないでプレイする）の試算 =====
+  //   ディフェンダー：本当の配りのダブルダミーで最善のカード
+  //   ディクレアラー（ダミーのカードも）：まだ見えていない敵のカードを、それまでに分かったこと（ショウアウト）と矛盾しないように
+  //   何通りも配り直し、その平均でトリックが一番多くなるカードを選ぶ（2wayフィネスのような当てものは当たったり外れたりする）
+  const RV = r => 14 - RANKS.indexOf(r);
+  const sameCard = (a, b) => a.suit === b.suit && a.rank === b.rank;
+  // 残りのカード全体の中で、同じ人のカードが続いていれば同じ価値（DDSは代表の1枚だけ返す）
+  function scoreOfCard(list, card, hands) {
+    const hit = list.find(x => sameCard(x, card));
+    if (hit) return hit.score;
+    const owner = SEATS.find(s => hands[s].some(x => sameCard(x, card)));
+    const all = [];
+    for (const s of SEATS) for (const x of hands[s]) if (x.suit === card.suit) all.push({ ...x, s });
+    all.sort((a, b) => RV(b.rank) - RV(a.rank));
+    const i = all.findIndex(x => x.rank === card.rank);
+    for (const dir of [-1, 1]) for (let j = i + dir; j >= 0 && j < all.length && all[j].s === owner; j += dir) {
+      const h = list.find(x => sameCard(x, all[j])); if (h) return h.score;
+    }
+    return null;
+  }
+  function trickWinner(cards, seats, trump) {
+    let w = 0;
+    for (let i = 1; i < cards.length; i++) {
+      const a = cards[w], b = cards[i];
+      if (b.suit === a.suit ? RV(b.rank) > RV(a.rank) : (trump !== 'NT' && b.suit === trump && a.suit !== trump)) w = i;
+    }
+    return seats[w];
+  }
+  // rows：[{ L, lead, t }]（t＝ダブルダミーのトリック）。余裕0か1トリックの配りをシングルダミーで試算して t を置き換える。
+  //   上限（sdMax）を超えた分は、試算した配りで「ダブルダミーのトリックが取れた割合」q を付けておく
+  async function sdRows(rows, need, declarer, trump, cfg) {
+    const marg = rows.filter(r => r.t - need >= 0 && r.t - need <= 1);
+    let kept = 0, done = 0;
+    for (const r of marg.slice(0, cfg.sdMax)) {
+      const t = await sdPlay(cfg.solveAll, toCards(r.L), declarer, trump, r.lead, cfg.worlds, cfg.rnd || Math.random);
+      if (t >= r.t) kept++;
+      r.t = t; done++;
+    }
+    const q = done ? kept / done : 1;
+    for (const r of marg.slice(cfg.sdMax)) r.q = q;
+  }
+  // deal：本当の配り（{N:[{suit,rank}],...}）。lead：オープニングリード。戻り値：ディクレアラー側のトリック数
+  async function sdPlay(solveAll, deal, declarer, trump, lead, worlds, rnd) {
+    const H = {}; for (const s of SEATS) H[s] = deal[s].slice();
+    const dum = partner(declarer), d1 = next(declarer), d2 = partner(d1);
+    const voids = { [d1]: new Set(), [d2]: new Set() };
+    let leader = d1, won = 0, first = true;
+    for (let t = 0; t < 13; t++) {
+      const trick = [], seats = [];
+      let seat = leader;
+      for (let k = 0; k < 4; k++, seat = next(seat)) {
+        let card;
+        const led = trick[0] && trick[0].suit;
+        const legal = H[seat].filter(x => !led || x.suit === led);
+        const cands = legal.length ? legal : H[seat];
+        if (first && k === 0) card = lead;
+        else if (cands.length === 1) card = cands[0];
+        else if (seat === d1 || seat === d2) {
+          // 同じ価値のカードからはランダムに選ぶ（いつも同じ捨て方をして、ディクレアラーに枚数を読ませない）
+          const list = await solveAll(H, trick, seat, trump);
+          const best = Math.max(...cands.map(x => scoreOfCard(list, x, H) ?? -1));
+          const tops = cands.filter(x => (scoreOfCard(list, x, H) ?? -1) === best);
+          card = tops[Math.floor(rnd() * tops.length)] || cands[0];
+        } else if (await (async () => {
+          // 本当の配りで、どのカードを出しても取れるトリックが同じなら当てものはないので、そのまま小さいカードを出す（計算を省く）
+          const list = await solveAll(H, trick, seat, trump);
+          const v = cands.map(x => scoreOfCard(list, x, H));
+          if (v.every(x => x === v[0])) { card = cands.slice().sort((p, q) => RV(p.rank) - RV(q.rank))[0]; return true; }
+          return false;
+        })()) {
+          // 決まった
+        } else {
+          // ディクレアラー側：見えていない敵のカードを配り直して平均
+          const unseen = [...H[d1], ...H[d2]], n1 = H[d1].length;
+          const sum = new Map(cands.map(x => [x.suit + x.rank, 0]));
+          let got = 0;
+          const nw = t < 2 ? Math.max(3, Math.ceil(worlds / 2)) : worlds; // 最初の2トリックは計算が重いので半分
+          for (let w = 0, tries = 0; w < nw && tries < nw * 50; tries++) {
+            const pool = unseen.slice();
+            for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+            const a = pool.slice(0, n1), b = pool.slice(n1);
+            if (a.some(x => voids[d1].has(x.suit)) || b.some(x => voids[d2].has(x.suit))) continue;
+            w++;
+            const W = { [declarer]: H[declarer], [dum]: H[dum], [d1]: a, [d2]: b };
+            const list = await solveAll(W, trick, seat, trump);
+            for (const x of cands) { const v = scoreOfCard(list, x, W); if (v != null) sum.set(x.suit + x.rank, sum.get(x.suit + x.rank) + v); }
+            got++;
+          }
+          let best = -Infinity;
+          // 同じ平均なら小さいカード
+          for (const x of cands.slice().sort((p, q) => RV(p.rank) - RV(q.rank))) { const v = sum.get(x.suit + x.rank); if (v > best) { best = v; card = x; } }
+          if (!got) card = cands[0];
+        }
+        if (led && card.suit !== led && (seat === d1 || seat === d2)) voids[seat].add(led);
+        H[seat] = H[seat].filter(x => !sameCard(x, card));
+        trick.push({ suit: card.suit, rank: card.rank }); seats.push(seat);
+        first = false;
+      }
+      leader = trickWinner(trick, seats, trump);
+      if (leader === declarer || leader === dum) won++;
+    }
+    return won;
+  }
+
   // 1つのコントラクトを採点する：{ tricks: 平均トリック, pMake: 成功率, exp: 期待得点（ディクレアラー側から）, n }
   async function evalContract(solve, deal, c, auction, dealer, opts = {}) {
     const cfg = { ...CONFIG, ...opts };
@@ -112,28 +219,62 @@
     const leader = next(c.declarer), dummy = partner(c.declarer);
     const dd = SEATS.indexOf(dealer);
     const bidsOf = seat => auction.filter((x, i) => E.isBid(x) && SEATS[(dd + i) % 4] === seat && x[1] !== 'N').map(x => x[1]);
+    const sd = !!cfg.solveAll;
     const lays = layouts(deal, c.declarer, auction, dealer, cfg.layouts, cfg.rnd);
     const need = c.level + 6;
     let tSum = 0, pSum = 0, sSum = 0;
+    const rows = [];
     for (const L of lays) {
       const lead = leadCard(L[leader], trump, bidsOf(partner(leader)), [...bidsOf(c.declarer), ...bidsOf(dummy)]);
       const D = toCards(L);
       D[leader] = D[leader].filter(x => !(x.suit === lead.suit && x.rank === lead.rank));
-      const t = await solve(D, [lead], dummy, trump);
-      const m = t - need;
-      const pm = m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
-      tSum += t; pSum += pm;
-      // 成功：DDのトリック（余裕0・-1なら、ちょうどメイク）、失敗：余裕0・-1なら1ダウン、それ以外はDDのダウン
-      const make = scoreOf(c, Math.max(t, need)), fail = scoreOf(c, Math.min(t, need - 1));
-      sSum += pm * make + (1 - pm) * fail;
+      rows.push({ L, lead, t: await solve(D, [lead], dummy, trump) });
+    }
+    // シングルダミーはダブルダミー以下。ダブルダミーで余裕0か1トリックの配りだけ試算する（ダウンはそのまま、余裕2以上はほぼメイク）
+    if (sd) await sdRows(rows, need, c.declarer, trump, cfg);
+    for (const { t, q } of rows) {
+      // q：シングルダミーで試算しなかった配りに当てはめる「ダブルダミーのトリックが取れる割合」（取れなければ1トリック少ない）
+      for (const [tt, w] of q == null ? [[t, 1]] : [[t, q], [t - 1, 1 - q]]) {
+        if (!w) continue;
+        const m = tt - need;
+        const pm = sd ? (m >= 0 ? 1 : 0) : m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
+        tSum += w * tt; pSum += w * pm;
+        // 成功：DDのトリック（余裕0・-1なら、ちょうどメイク）、失敗：余裕0・-1なら1ダウン、それ以外はDDのダウン
+        const make = scoreOf(c, Math.max(tt, need)), fail = scoreOf(c, Math.min(tt, need - 1));
+        sSum += w * (pm * make + (1 - pm) * fail);
+      }
     }
     const n = lays.length;
     return { tricks: tSum / n, pMake: pSum / n, exp: sSum / n, n };
+  }
+  const bidsOf2 = (auction, dealer, seat) => { const dd = SEATS.indexOf(dealer); return auction.filter((x, i) => E.isBid(x) && SEATS[(dd + i) % 4] === seat && x[1] !== 'N').map(x => x[1]); };
+  // トリック数の一覧から、届くコントラクトのうち期待得点が最大の代
+  function bestLevel(tr, strain, decl, cfg, reach) {
+    let best = { exp: -Infinity, c: null };
+    for (let level = 1; level <= 7; level++) {
+      const c = { level, strain, doubled: 0, declarer: decl };
+      if (!reach(c)) continue;
+      let s = 0;
+      for (const x of tr) for (const [t, w] of typeof x === 'number' ? [[x, 1]] : [[x.t, x.q], [x.t - 1, 1 - x.q]]) {
+        if (!w) continue;
+        const m = t - (level + 6); const pm = cfg.sdMode ? (m >= 0 ? 1 : 0) : m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
+        s += w * (pm * scoreOf(c, Math.max(t, level + 6)) + (1 - pm) * scoreOf(c, Math.min(t, level + 5)));
+      }
+      s /= tr.length;
+      if (s > best.exp) best = { exp: s, c };
+    }
+    return best;
   }
   // ある側の一番良いコントラクト（同じ配り直しで、各スートの最善ディフェンスのDDから成功率の割引をかけて期待得点が最大のもの）
   async function bestFor(solve, deal, seatSide, auction, dealer, opts = {}) {
     const cfg = { ...CONFIG, ...opts };
     const decls = seatSide === 'NS' ? ['N', 'S'] : ['E', 'W'];
+    // 実際のオークションでその側が最初にしたビッドより低いコントラクトには届かない（確実に1♠オープンする手があるのに1♥など）
+    const dd0 = SEATS.indexOf(dealer);
+    const fi = auction.findIndex((x, i) => E.isBid(x) && decls.includes(SEATS[(dd0 + i) % 4]));
+    const floor = fi >= 0 ? auction[fi] : null;
+    const reach = c => !floor || (c.level - 1) * 5 + 'CDHSN'.indexOf(c.strain) >= (Number(floor[0]) - 1) * 5 + 'CDHSN'.indexOf(floor[1]);
+    const perStrain = [];
     let best = { exp: -Infinity, c: null };
     for (const strain of ['N', 'S', 'H', 'D', 'C']) {
       // ディクレアラーは長さの合計が多い方（NTは点の多い方）
@@ -147,18 +288,27 @@
         const D = toCards(L); D[leader] = D[leader].filter(x => !(x.suit === lead.suit && x.rank === lead.rank));
         tr.push(await solve(D, [lead], partner(decl), trump));
       }
-      for (let level = 1; level <= 7; level++) {
-        const c = { level, strain, doubled: 0, declarer: decl };
-        let s = 0;
-        for (const t of tr) { const m = t - (level + 6); const pm = m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0; s += pm * scoreOf(c, Math.max(t, level + 6)) + (1 - pm) * scoreOf(c, Math.min(t, level + 5)); }
-        s /= tr.length;
-        if (s > best.exp) best = { exp: s, c };
-      }
+      const sb = bestLevel(tr, strain, decl, cfg, reach);
+      perStrain.push({ strain, decl, lays, tr, ...sb });
+      if (sb.exp > best.exp) best = sb;
+    }
+    if (!cfg.solveAll) return best;
+    // シングルダミー：ダブルダミーで良かったスートの上位だけ試算し直す
+    best = { exp: -Infinity, c: null };
+    for (const x of perStrain.filter(x => x.c).sort((a, b) => b.exp - a.exp).slice(0, cfg.sdStrains)) {
+      const trump = x.strain === 'N' ? 'NT' : x.strain, leader = next(x.decl);
+      // ダブルダミーで一番良かった代に対して、余裕0か1トリックの配りだけシングルダミーで試算し直す
+      const need = x.c.level + 6;
+      const rows = x.lays.map((L, k) => ({ L, t: x.tr[k], lead: leadCard(L[leader], trump, bidsOf2(auction, dealer, partner(leader)), [...bidsOf2(auction, dealer, x.decl), ...bidsOf2(auction, dealer, partner(x.decl))]) }));
+      await sdRows(rows, need, x.decl, trump, cfg);
+      const tr = rows.map(r => r.q == null ? r.t : { t: r.t, q: r.q });
+      const sb = bestLevel(tr, x.strain, x.decl, { ...cfg, sdMode: true }, reach);
+      if (sb.exp > best.exp) best = sb;
     }
     return best;
   }
 
-  const api = { CONFIG, scoreOf, imps, leadCard, layouts, constraintsOf, evalContract, bestFor, toCards };
+  const api = { CONFIG, scoreOf, imps, leadCard, layouts, constraintsOf, evalContract, bestFor, toCards, sdPlay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BridgeScore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -734,15 +734,16 @@
     if (m.scored || !window.BridgeScore || !window.BridgeDDS) { if (!window.BridgeScore) $('m-score').textContent = ''; return; }
     m.scored = true;
     const box = $('m-score');
-    box.textContent = '採点中…（ダブルダミー。敵の手を配り直して平均します）';
+    box.textContent = '採点中…（敵の手を配り直し、ディクレアラーは敵の手を見ないでプレイする試算をします。10秒くらいかかります）';
     try {
       await loadDDS();
-      const S = window.BridgeScore, solve = window.BridgeDDS.solve, opts = { layouts: 8 };
+      const S = window.BridgeScore, solve = window.BridgeDDS.solve, opts = { layouts: 8, solveAll: window.BridgeDDS.solveAll };
       const c = E.contractOf(m.auction, m.dealer);
       const decSide = c ? (c.declarer === 'N' || c.declarer === 'S' ? 'NS' : 'EW') : 'NS';
       const actual = c ? await S.evalContract(solve, m.hands, c, m.auction, m.dealer, opts) : { exp: 0, pMake: 0, tricks: 0 };
-      const best = await S.bestFor(solve, m.hands, decSide, m.auction, m.dealer, opts);
+      let best = await S.bestFor(solve, m.hands, decSide, m.auction, m.dealer, opts);
       if (match !== m) return;
+      if (c && actual.exp > best.exp) best = { c, exp: actual.exp };
       const bestExp = Math.max(best.exp, 0), same = c && best.c && best.c.level === c.level && best.c.strain === c.strain;
       const loss = same ? 0 : S.imps(bestExp - actual.exp);
       const nsSign = decSide === 'NS' ? 1 : -1, ours = decSide === 'NS';
@@ -877,16 +878,18 @@
   async function gfScore() {
     const box = $('gf-scorebox'), g = gf;
     if (!window.BridgeScore || !window.BridgeDDS) { box.textContent = '採点の仕組みを読み込めていません'; return; }
-    box.textContent = '採点中…（ダブルダミー。東西の手を配り直して平均します）';
+    box.textContent = '採点中…（東西の手を配り直し、ディクレアラーは敵の手を見ないでプレイする試算をします。10秒くらいかかります）';
     try {
       await loadDDS();
-      const S = window.BridgeScore, solve = window.BridgeDDS.solve, opts = { layouts: 8 };
+      const S = window.BridgeScore, solve = window.BridgeDDS.solve, opts = { layouts: 8, solveAll: window.BridgeDDS.solveAll };
       const ct = x => x ? `${x.level}${x.strain === 'N' ? 'NT' : E.SYM[x.strain]}（${SEAT_JA[x.declarer]}）` : 'パスアウト';
       const one = async auc => { const c = E.contractOf(auc, 'N'); return c ? { c, r: await S.evalContract(solve, g.hands, c, auc, 'N', opts) } : null; };
       const mine = await one(g.auction);
       const ai = gfAiAuction(), aiR = ai && ai.auction.join() !== g.auction.join() ? await one(ai.auction) : null;
-      const best = await S.bestFor(solve, g.hands, 'NS', g.auction, 'N', opts);
+      let best = await S.bestFor(solve, g.hands, 'NS', g.auction, 'N', opts);
       if (gf !== g) return;
+      // 実際のコントラクトの方が良ければ、それを一番良いとする（試算した中にないこともある）
+      for (const x of [mine, aiR]) if (x && x.r.exp > best.exp) best = { c: x.c, exp: x.r.exp };
       const line = (who, x) => x ? `${who}：${ct(x.c)} 期待得点 ${Math.round(x.r.exp)}（成功率${Math.round(x.r.pMake * 100)}%、平均${x.r.tricks.toFixed(1)}トリック）` : '';
       box.innerHTML = [line('あなた', mine), aiR ? line('AI', aiR) : '', best.c ? `一番良いのは ${ct(best.c)}（期待得点 ${Math.round(Math.max(best.exp, 0))}）` : ''].filter(Boolean).join('<br>');
     } catch (e) { box.textContent = '採点できませんでした（' + (e.message || e) + '）'; }
