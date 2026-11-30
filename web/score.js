@@ -10,25 +10,30 @@
   // sd：シングルダミーの試算をする（solveAll を渡したとき）。worlds＝ディクレアラーが考える敵の手の数。sdStrains＝試算し直すスートの数。
   //   シングルダミーのときは、余裕0のメイク・1ダウンの割引（MARGIN0・MINUS1）は使わない（当てものの失敗は試算に入っている）
   // sdMax：1つのコントラクトでシングルダミーを試算する配りの上限（それ以上は試算した配りでの成功の割合を当てはめる）
-  const CONFIG = { layouts: 16, MARGIN0: 0.75, MINUS1: 0.1, worlds: 6, sdStrains: 2, sdMax: 4 };
+  const CONFIG = { vul: false, layouts: 16, MARGIN0: 0.75, MINUS1: 0.1, worlds: 6, sdStrains: 2, sdMax: 4 };
   const next = s => SEATS[(SEATS.indexOf(s) + 1) % 4];
   const partner = s => SEATS[(SEATS.indexOf(s) + 2) % 4];
   const side = s => (s === 'N' || s === 'S') ? 'NS' : 'EW';
   const HCP = { A: 4, K: 3, Q: 2, J: 1 };
   const hcpOf = h => SUITS.reduce((t, s) => t + [...h[s]].reduce((u, c) => u + (HCP[c] || 0), 0), 0);
 
-  // 得点（ノンバル）
-  function scoreOf(c, tricks) {
+  // 得点（vul＝バルなら true）
+  function scoreOf(c, tricks, vul = false) {
     if (!c) return 0;
     const need = c.level + 6, minor = c.strain === 'C' || c.strain === 'D';
-    if (tricks < need) { const down = need - tricks; return -(c.doubled ? (c.doubled === 2 ? 2 : 1) * (down === 1 ? 100 : down === 2 ? 300 : down === 3 ? 500 : 500 + (down - 3) * 300) : down * 50); }
+    if (tricks < need) {
+      const down = need - tricks, x = c.doubled === 2 ? 2 : 1;
+      if (!c.doubled) return -down * (vul ? 100 : 50);
+      if (vul) return -x * (200 + (down - 1) * 300);
+      return -x * (down === 1 ? 100 : down === 2 ? 300 : down === 3 ? 500 : 500 + (down - 3) * 300);
+    }
     const per = minor ? 20 : 30, mult = c.doubled === 2 ? 4 : c.doubled ? 2 : 1;
     let trickPts = (c.level * per + (c.strain === 'N' ? 10 : 0)) * mult;
-    let s = trickPts + (trickPts >= 100 ? 300 : 50);
-    if (c.level === 6) s += 500; if (c.level === 7) s += 1000;
+    let s = trickPts + (trickPts >= 100 ? (vul ? 500 : 300) : 50);
+    if (c.level === 6) s += vul ? 750 : 500; if (c.level === 7) s += vul ? 1500 : 1000;
     if (c.doubled) s += c.doubled === 2 ? 100 : 50;
     const over = tricks - need;
-    s += over * (c.doubled ? (c.doubled === 2 ? 200 : 100) : per);
+    s += over * (c.doubled ? (c.doubled === 2 ? 200 : 100) * (vul ? 2 : 1) : per);
     return s;
   }
   function imps(diff) {
@@ -240,7 +245,7 @@
         const pm = sd ? (m >= 0 ? 1 : 0) : m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
         tSum += w * tt; pSum += w * pm;
         // 成功：DDのトリック（余裕0・-1なら、ちょうどメイク）、失敗：余裕0・-1なら1ダウン、それ以外はDDのダウン
-        const make = scoreOf(c, Math.max(tt, need)), fail = scoreOf(c, Math.min(tt, need - 1));
+        const make = scoreOf(c, Math.max(tt, need), cfg.vul), fail = scoreOf(c, Math.min(tt, need - 1), cfg.vul);
         sSum += w * (pm * make + (1 - pm) * fail);
       }
     }
@@ -258,7 +263,7 @@
       for (const x of tr) for (const [t, w] of typeof x === 'number' ? [[x, 1]] : [[x.t, x.q], [x.t - 1, 1 - x.q]]) {
         if (!w) continue;
         const m = t - (level + 6); const pm = cfg.sdMode ? (m >= 0 ? 1 : 0) : m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
-        s += w * (pm * scoreOf(c, Math.max(t, level + 6)) + (1 - pm) * scoreOf(c, Math.min(t, level + 5)));
+        s += w * (pm * scoreOf(c, Math.max(t, level + 6), cfg.vul) + (1 - pm) * scoreOf(c, Math.min(t, level + 5), cfg.vul));
       }
       s /= tr.length;
       if (s > best.exp) best = { exp: s, c };
@@ -320,7 +325,7 @@
       if (!w) continue;
       const need = c.level + 6, m = t - need;
       const pm = cfg.sdMode ? (m >= 0 ? 1 : 0) : m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
-      s += w * (pm * scoreOf(c, Math.max(t, need)) + (1 - pm) * scoreOf(c, Math.min(t, need - 1)));
+      s += w * (pm * scoreOf(c, Math.max(t, need), cfg.vul) + (1 - pm) * scoreOf(c, Math.min(t, need - 1), cfg.vul));
       p += w * pm; tt += w * t; n += w;
     }
     return { exp: s / n, pMake: p / n, tricks: tt / n };

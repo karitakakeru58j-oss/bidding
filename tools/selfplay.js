@@ -9,10 +9,11 @@ const DDS = require('../web/ddsolve.js'); // DDS（web/vendor の WebAssembly）
 
 //   --dd：ダブルダミー＋成功率の割引（速い）。--part=k/n：i % n === k の局だけ（並列に回すため）。
 //   --merge 出力フォルダ 部分フォルダ...：部分の結果をまとめて report.md を作る
-const DD_ONLY = process.argv.includes('--dd');
+//   --vul：全員バルとして採点する（ビッドはバルを考えていないので同じ）
+const DD_ONLY = process.argv.includes('--dd'), VUL = process.argv.includes('--vul');
 const partArg = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7);
 const PART = partArg ? partArg.split('/').map(Number) : null;
-process.argv = process.argv.filter(a => a !== '--dd' && !a.startsWith('--part='));
+process.argv = process.argv.filter(a => a !== '--dd' && a !== '--vul' && !a.startsWith('--part='));
 if (process.argv[2] === '--merge') {
   const [out, ...parts] = process.argv.slice(3);
   const rows = parts.flatMap(d => JSON.parse(fs.readFileSync(path.join(d, 'results.json'), 'utf8'))).sort((a, b) => a.i - b.i);
@@ -47,7 +48,7 @@ const ctext = c => c ? `${c.level}${c.strain === 'N' ? 'NT' : c.strain}${c.doubl
     // 採点はディクレアラー側（パスアウトならNS）から見て、そちらの側の一番良いコントラクトと比べる
     const decSide = c ? sideOf(c.declarer) : 'NS';
     // シングルダミー（ディクレアラーは敵の手を見ないでプレイ）で試算する。--dd ならこれまでのダブルダミー＋割引
-    const sdOpt = DD_ONLY ? {} : { solveAll: DDS.solveAll };
+    const sdOpt = { ...(DD_ONLY ? {} : { solveAll: DDS.solveAll }), vul: VUL };
     // 実際のコントラクトと一番良いコントラクトは、同じ敵の手の配り直し・同じ試算で比べる（運の差が損に入らない）
     const J = await S.judge(solve, hands, [c], decSide, auction, dealer, { rnd: seeded(i + 1), ...sdOpt });
     const actual = J.actual[0], best = J.best;
