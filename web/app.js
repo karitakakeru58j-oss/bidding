@@ -740,10 +740,10 @@
       const S = window.BridgeScore, solve = window.BridgeDDS.solve, opts = { layouts: 8, solveAll: window.BridgeDDS.solveAll };
       const c = E.contractOf(m.auction, m.dealer);
       const decSide = c ? (c.declarer === 'N' || c.declarer === 'S' ? 'NS' : 'EW') : 'NS';
-      const actual = c ? await S.evalContract(solve, m.hands, c, m.auction, m.dealer, opts) : { exp: 0, pMake: 0, tricks: 0 };
-      let best = await S.bestFor(solve, m.hands, decSide, m.auction, m.dealer, opts);
+      // 実際のコントラクトと一番良いコントラクトは、同じ敵の手の配り直し・同じ試算で比べる
+      const J = await S.judge(solve, m.hands, [c], decSide, m.auction, m.dealer, opts);
+      const actual = J.actual[0], best = J.best;
       if (match !== m) return;
-      if (c && actual.exp > best.exp) best = { c, exp: actual.exp };
       const bestExp = Math.max(best.exp, 0), same = c && best.c && best.c.level === c.level && best.c.strain === c.strain;
       const loss = same ? 0 : S.imps(bestExp - actual.exp);
       const nsSign = decSide === 'NS' ? 1 : -1, ours = decSide === 'NS';
@@ -883,13 +883,12 @@
       await loadDDS();
       const S = window.BridgeScore, solve = window.BridgeDDS.solve, opts = { layouts: 8, solveAll: window.BridgeDDS.solveAll };
       const ct = x => x ? `${x.level}${x.strain === 'N' ? 'NT' : E.SYM[x.strain]}（${SEAT_JA[x.declarer]}）` : 'パスアウト';
-      const one = async auc => { const c = E.contractOf(auc, 'N'); return c ? { c, r: await S.evalContract(solve, g.hands, c, auc, 'N', opts) } : null; };
-      const mine = await one(g.auction);
-      const ai = gfAiAuction(), aiR = ai && ai.auction.join() !== g.auction.join() ? await one(ai.auction) : null;
-      let best = await S.bestFor(solve, g.hands, 'NS', g.auction, 'N', opts);
+      // あなた・AI・一番良いコントラクトを、同じ東西の手の配り直し・同じ試算で比べる
+      const ai = gfAiAuction(), cMine = E.contractOf(g.auction, 'N');
+      const cAi = ai && ai.auction.join() !== g.auction.join() ? E.contractOf(ai.auction, 'N') : null;
+      const J = await S.judge(solve, g.hands, [cMine, cAi], 'NS', g.auction, 'N', opts);
+      const mine = cMine ? { c: cMine, r: J.actual[0] } : null, aiR = cAi ? { c: cAi, r: J.actual[1] } : null, best = J.best;
       if (gf !== g) return;
-      // 実際のコントラクトの方が良ければ、それを一番良いとする（試算した中にないこともある）
-      for (const x of [mine, aiR]) if (x && x.r.exp > best.exp) best = { c: x.c, exp: x.r.exp };
       const line = (who, x) => x ? `${who}：${ct(x.c)} 期待得点 ${Math.round(x.r.exp)}（成功率${Math.round(x.r.pMake * 100)}%、平均${x.r.tricks.toFixed(1)}トリック）` : '';
       box.innerHTML = [line('あなた', mine), aiR ? line('AI', aiR) : '', best.c ? `一番良いのは ${ct(best.c)}（期待得点 ${Math.round(Math.max(best.exp, 0))}）` : ''].filter(Boolean).join('<br>');
     } catch (e) { box.textContent = '採点できませんでした（' + (e.message || e) + '）'; }

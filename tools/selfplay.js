@@ -48,8 +48,9 @@ const ctext = c => c ? `${c.level}${c.strain === 'N' ? 'NT' : c.strain}${c.doubl
     const decSide = c ? sideOf(c.declarer) : 'NS';
     // シングルダミー（ディクレアラーは敵の手を見ないでプレイ）で試算する。--dd ならこれまでのダブルダミー＋割引
     const sdOpt = DD_ONLY ? {} : { solveAll: DDS.solveAll };
-    const actual = c ? await S.evalContract(solve, hands, c, auction, dealer, { rnd: seeded(i + 1), ...sdOpt }) : { exp: 0, pMake: 0, tricks: 0 };
-    const best = await S.bestFor(solve, hands, decSide, auction, dealer, { rnd: seeded(i + 1001), ...sdOpt });
+    // 実際のコントラクトと一番良いコントラクトは、同じ敵の手の配り直し・同じ試算で比べる（運の差が損に入らない）
+    const J = await S.judge(solve, hands, [c], decSide, auction, dealer, { rnd: seeded(i + 1), ...sdOpt });
+    const actual = J.actual[0], best = J.best;
     const bestExp = Math.max(best.exp, 0);
     // ディクレアラー側が失ったIMP（＋なら損）。同じ代・同じスートなら0（ディクレアラーの違いだけ）
     const same = c && best.c && best.c.level === c.level && best.c.strain === c.strain;

@@ -310,7 +310,87 @@
     return best;
   }
 
-  const api = { CONFIG, scoreOf, imps, leadCard, layouts, constraintsOf, evalContract, bestFor, toCards, sdPlay };
+  // ===== 実際のコントラクトと一番良いコントラクトを、同じ条件で比べる =====
+  //   敵の手の配り直し・オープニングリード・シングルダミーの試算の結果を、全部の候補で共通に使う（運の差が損に入らない）
+  //   contracts：比べたいコントラクトの配列（null＝パスアウト）。戻り値：{ actual: [{exp, pMake, tricks}], best: {c, exp} }
+  //   一番良いは、その側の届くコントラクトと、比べたいコントラクト（その側のもの）の中の最大
+  function scoreTr(tr, c, cfg) {
+    let s = 0, p = 0, tt = 0, n = 0;
+    for (const x of tr) for (const [t, w] of typeof x === 'number' ? [[x, 1]] : [[x.t, x.q], [x.t - 1, 1 - x.q]]) {
+      if (!w) continue;
+      const need = c.level + 6, m = t - need;
+      const pm = cfg.sdMode ? (m >= 0 ? 1 : 0) : m >= 1 ? 1 : m === 0 ? cfg.MARGIN0 : m === -1 ? cfg.MINUS1 : 0;
+      s += w * (pm * scoreOf(c, Math.max(t, need)) + (1 - pm) * scoreOf(c, Math.min(t, need - 1)));
+      p += w * pm; tt += w * t; n += w;
+    }
+    return { exp: s / n, pMake: p / n, tricks: tt / n };
+  }
+  async function judge(solve, deal, contracts, seatSide, auction, dealer, opts = {}) {
+    const cfg = { ...CONFIG, ...opts }, sd = !!cfg.solveAll;
+    const decls = seatSide === 'NS' ? ['N', 'S'] : ['E', 'W'];
+    const dd0 = SEATS.indexOf(dealer);
+    const fi = auction.findIndex((x, i) => E.isBid(x) && decls.includes(SEATS[(dd0 + i) % 4]));
+    const floor = fi >= 0 ? auction[fi] : null;
+    const reach = c => !floor || (c.level - 1) * 5 + 'CDHSN'.indexOf(c.strain) >= (Number(floor[0]) - 1) * 5 + 'CDHSN'.indexOf(floor[1]);
+    const bidsOf = seat => auction.filter((x, i) => E.isBid(x) && SEATS[(dd0 + i) % 4] === seat && x[1] !== 'N').map(x => x[1]);
+    // 敵の手の配り直しは1回だけ（ディクレアラーがどちらでも、配り直すのは同じ敵の2人）
+    const lays = layouts(deal, decls[0], auction, dealer, cfg.layouts, cfg.rnd);
+    const mine = contracts.map(c => c && decls.includes(c.declarer) ? c : null);
+    const cache = {};
+    const rowsFor = async (strain, decl) => {
+      const key = strain + decl;
+      if (cache[key]) return cache[key];
+      const trump = strain === 'N' ? 'NT' : strain, leader = next(decl), dum = partner(decl);
+      const rows = [];
+      for (const L of lays) {
+        const lead = leadCard(L[leader], trump, bidsOf(partner(leader)), [...bidsOf(decl), ...bidsOf(dum)]);
+        const D = toCards(L); D[leader] = D[leader].filter(x => !(x.suit === lead.suit && x.rank === lead.rank));
+        rows.push({ L, lead, t: await solve(D, [lead], dum, trump) });
+      }
+      return (cache[key] = { strain, decl, trump, rows });
+    };
+    // ダブルダミーで全部のスートを比べる（ディクレアラーは長さの合計が多い方、NTは点の多い方。比べたいコントラクトのスートはそのディクレアラー）
+    const groups = [];
+    for (const strain of ['N', 'S', 'H', 'D', 'C']) {
+      const given = mine.find(c => c && c.strain === strain);
+      const decl = given ? given.declarer : strain === 'N' ? (hcpOf(deal[decls[0]]) >= hcpOf(deal[decls[1]]) ? decls[0] : decls[1]) : (deal[decls[0]][strain].length >= deal[decls[1]][strain].length ? decls[0] : decls[1]);
+      const g = await rowsFor(strain, decl);
+      groups.push({ ...g, dd: bestLevel(g.rows.map(r => r.t), strain, decl, cfg, reach), given: mine.filter(c => c && c.strain === strain) });
+    }
+    // シングルダミー：ダブルダミーで上位のスートと、比べたいコントラクトのスートだけ試算する
+    const sdGroups = sd ? groups.filter(g => g.dd.c).sort((a, b) => b.dd.exp - a.dd.exp).slice(0, cfg.sdStrains) : [];
+    for (const g of groups) if (sd && g.given.length && !sdGroups.includes(g)) sdGroups.push(g);
+    const trOf = new Map();
+    for (const g of sdGroups) {
+      const needs = [g.dd.c ? g.dd.c.level + 6 : null, ...g.given.map(c => c.level + 6)].filter(Boolean);
+      const rows = g.rows.map(r => ({ ...r }));
+      const marg = rows.filter(r => needs.some(n => r.t - n >= 0 && r.t - n <= 1));
+      let kept = 0, done = 0;
+      for (const r of marg.slice(0, cfg.sdMax)) {
+        const t = await sdPlay(cfg.solveAll, toCards(r.L), g.decl, g.trump, r.lead, cfg.worlds, cfg.rnd || Math.random);
+        if (t >= r.t) kept++;
+        r.t = t; done++;
+      }
+      const q = done ? kept / done : 1;
+      for (const r of marg.slice(cfg.sdMax)) r.q = q;
+      trOf.set(g, rows.map(r => r.q == null ? r.t : { t: r.t, q: r.q }));
+    }
+    const cfgS = sd ? { ...cfg, sdMode: true } : cfg;
+    const trFor = g => trOf.get(g) || g.rows.map(r => r.t);
+    let best = { exp: -Infinity, c: null };
+    for (const g of sd ? sdGroups : groups) { const b = bestLevel(trFor(g), g.strain, g.decl, cfgS, reach); if (b.exp > best.exp) best = b; }
+    const actual = contracts.map(c => {
+      if (!c) return { exp: 0, pMake: 0, tricks: 0 };
+      const g = groups.find(x => x.strain === c.strain && x.decl === c.declarer);
+      if (!g) return null; // 反対側のコントラクト（このときは別に計算する）
+      return scoreTr(trFor(g), c, cfgS);
+    });
+    // 比べたいコントラクトの方が良ければ、それが一番良い
+    contracts.forEach((c, i) => { if (c && actual[i] && actual[i].exp > best.exp) best = { c, exp: actual[i].exp }; });
+    return { actual, best };
+  }
+
+  const api = { CONFIG, judge, scoreTr, scoreOf, imps, leadCard, layouts, constraintsOf, evalContract, bestFor, toCards, sdPlay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BridgeScore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
