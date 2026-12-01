@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.33.0';
+  const ENGINE_VERSION = '0.34.0';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1538,6 +1538,7 @@
     function advance(h, ov, ok) {
       const B = (call, why) => call && ok(call) ? { call, why } : null;
       const p = h.rawHcp, L = h.len;
+      const cheapOf3 = s => ['3', '4'].map(l => l + s).find(c => ok(c)) || null;
       let r;
       if (ov === '2C') {
         if (L.C >= 6 && L.H <= 1 && L.S <= 1 && (r = B('P', '長くて良い♣があり、メジャーを選ぶよりましなのでパス'))) return r;
@@ -1585,6 +1586,10 @@
       }
       if (/^3[CD]$/.test(ov)) {
         const m = ov[1];
+        for (const M of ['S', 'H']) if (L[M] >= 6 && h.top3(M) >= 1 && L[m] <= 2) {
+          if (p >= 10 && (r = B('4' + M, `${T(M)}の良い${L[M]}枚でゲームの強さがあるので4${SYM[M]}`))) return r;
+          if (r = B(cheapOf3(M), `${T(M)}の良い${L[M]}枚なので${callText(cheapOf3(M))}（ナチュラル、NF）`)) return r;
+        }
         if (L[m] >= 3 && p >= 14 && (r = B('5' + m, `パートナーの${T(m)}にフィットしゲームの強さがあるので5${SYM[m]}`))) return r;
         if (p >= 14 && SUITS.every(s => s === m || h.stopper(s) || L[s] <= 1) && (r = B('3N', 'ストッパーがありゲームの強さがあるので3NT'))) return r;
         return { call: 'P', why: `パートナーの${T(m)}でパス` };
@@ -1863,7 +1868,8 @@
       for (const s of cands) {
         const c = cheapOf(s);
         if (!c || levelOf(c) > 4 || rankOf(c) >= rankOf(gameCall(s)) && levelOf(c) > 4) continue;
-        if (levelOf(c) === 4 && !(isMaj(s) && adj >= 14)) continue;
+        const shapely = SUITS.some(x => h.len[x] === 0) || SUITS.some(x => x !== s && h.len[x] >= 5);
+        if (levelOf(c) === 4 && !(isMaj(s) && (adj >= 14 || (adj >= 12 && shapely && h.len[s] >= 6)))) continue;
         // 5枚のスートでも、ほかのアンビッドのメジャーが4枚以上ならダブルの形（そのスートしかアンビッドのメジャーがなければオーバーコール）
         const others = oM.filter(M => M !== s);
         const xShape = h.len[O] <= 2 && others.length > 0 && others.every(M => h.len[M] >= 4) && h.len[s] === 5;
@@ -2024,6 +2030,8 @@
         if (!c) continue;
         if (levelOf(c) === 1 && a >= 8 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で8点以上なので${callText(c)}（ナチュラル）`))) return r;
         if (levelOf(c) === 2 && a >= 11 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で11点以上なので${callText(c)}（ナチュラル）`))) return r;
+        // 3の代：良い6枚以上（AKQのうち2枚以上）で補正込み13点以上
+        if (levelOf(c) === 3 && h.len[s] >= 6 && h.top3(s) >= 2 && h.adj >= 13 && raw < 18 && (r = B(c, `${T(s)}の良い${h.len[s]}枚で強いので${callText(c)}（ナチュラル）`))) return r;
       }
       const xOk = unbid.length === 2 ? unbid.every(s => h.len[s] >= 4) : unbid.filter(isMaj).every(s => h.len[s] >= 4) && unbid.every(s => h.len[s] >= 3);
       if (xOk && raw >= 12 && (r = B('X', `アンビッドのスート（${unbid.map(T).join('・')}）を持っていて12点以上なのでテイクアウト・ダブル`))) return r;
@@ -2109,6 +2117,15 @@
       const stopAll = oppSuits.every(s => h.stopper(s));
       const gameNeed = s => (s === 'N' || isMaj(s)) ? 25 : 28;
       const pts = `（自分${fmt(h.adj)}点＋パートナーの最低${fmt(pMin)}点）`;
+      // 自分がウィーク2・プリエンプトをオープンし、パートナーがまだビッドしていなければ、もう競らない（手を伝え終えている）
+      {
+        const myFirstBid = auction.find((c, i) => isBid(c) && seatAt(i) === me);
+        const myFirstIdx = auction.findIndex((c, i) => isBid(c) && seatAt(i) === me);
+        const firstOurs = auction.findIndex((c, i) => isBid(c) && mine(i));
+        const pBid = auction.some((c, i) => c !== 'P' && mine(i) && seatAt(i) !== me);
+        if (myFirstBid && myFirstIdx === firstOurs && /^([23][DHS]|3C|4[CDHS])$/.test(myFirstBid) && !pBid)
+          return out('P', `プリエンプト（${callText(myFirstBid)}）で手を伝え終えていて、パートナーがビッドしていないのでパス`);
+      }
       // パートナーのダブルはペナルティとしてパス
       //   （パートナーの最初の行動のダブル＝ネガティブ・テイクアウトの意味が残る2の代以下は除く。その後に敵がビッドしたときも除く）
       if (n >= 2 && auction[n - 1] === 'P' && auction[n - 2] === 'X' && mine(n - 2)) {
@@ -2259,6 +2276,8 @@
         }
         if (dp >= 6 && single && levelOf(single) <= 3 && (r = B(single, `パートナーの${T(Z)}にサポートがあり、6〜10点（ダミーポイント${fmt(dp)}点）なのでシングルレイズ`))) return r;
         // 競り上がって4の代以上でしかレイズできないとき：4枚以上のサポート（か強い3枚）なら、ほかのスートより先にレイズ
+        //   ただし守りの強い平らな手（12点以上でシングルトン・ボイドがない）は、5の代に上がらずダブル
+        if (single && levelOf(single) >= 5 && h.rawHcp >= 12 && SUITS.every(x => h.len[x] >= 2) && (r = B(R === 'X' ? null : 'X', `パートナーの${T(Z)}にサポートはあるが、守りの強い平らな手（${h.rawHcp}点）なので5の代に上がらずダブル`))) return r;
         if (single && levelOf(single) >= 4 && levelOf(single) <= 5 && (h.len[Z] >= 4 || dp >= 10) && dp >= 6
           && (r = B(single, `パートナーの${T(Z)}に${h.len[Z]}枚のサポートがある（ダミーポイント${fmt(dp)}点）ので、ほかのスートより先に${callText(single)}`))) return r;
       }
@@ -2377,7 +2396,10 @@
       }
       R(done, '3N', h => h.len[M] === 5 && between(ntPts(h), game, quant - 1), { [M]: [5, 5], hcp: [game, quant - 1] }, `${JA_SUIT[M]}5枚でゲームの点数なので3NT（パートナーに4${SYM[M]}か3NTを選んでもらう）`);
       R(done, '4' + M, h => h.len[M] >= 6 && h.dpLong(M, 3) >= game, { [M]: [6, 13], hcp: [game, 37] }, `${JA_SUIT[M]}6枚以上でゲームの点数なので4${SYM[M]}`);
-      R(done, '4N', h => h.len[M] === 5 && ntPts(h) >= quant, { [M]: [5, 5], hcp: [quant, 37] }, 'スラムの可能性があるので4NT（クオンティタティブ）');
+      // 合わせて37点以上なら7NT、33点以上なら6NT（4NTの招待ではなくスラムに直接）
+      R(done, '7N', h => h.len[M] === 5 && ntPts(h) >= slam + 4, { [M]: [5, 5], hcp: [slam + 4, 37] }, '合わせて37点以上なので7NT');
+      R(done, '6N', h => h.len[M] === 5 && ntPts(h) >= slam, { [M]: [5, 5], hcp: [slam, slam + 3.99] }, '合わせて33点以上なので6NT');
+      R(done, '4N', h => h.len[M] === 5 && ntPts(h) >= quant, { [M]: [5, 5], hcp: [quant, slam - 0.01] }, 'スラムの可能性があるので4NT（クオンティタティブ）');
       R(done, 'P', () => true, null, 'ゲームの可能性が低いのでパス（トランスファーでスートを決めた）');
       if (N2) {
         R(p + tr + ' 3' + M, '4' + M, h => ntPts(h) >= inv - 3, null, 'パートナーがスーパーアクセプトしたのでゲームに上がる');
@@ -4146,7 +4168,9 @@
     // スラム（合計33点以上）
     if (stops) {
       if (fit && totFit >= 33) {
-        const rk = legal('4N', seq) && (st.active || (lb[1] === fit && levelOf(lb) >= 3));
+        // ルール表で4NTが別の意味（クオンティタティブなど）になる流れでは、4NTを使わずスラムに直接
+        let q = null; try { q = interpret(seq, '4N', { self: ctx.self, partner: ctx.partner, gf: ctx.gf }); } catch (e) { q = null; }
+        const rk = legal('4N', seq) && (st.active || (lb[1] === fit && levelOf(lb) >= 3)) && !(q && q.rule && !st.active);
         if (rk) return { call: '4N', why: `${txt(totFit, myFit)}でスラムがほぼ確定なので、${JA_SUIT[fit]}を切り札に4NT（RKCB）` };
         if (isMaj(fit) && legal('6' + fit, seq)) return { call: '6' + fit, why: `${txt(totFit, myFit)}でスラムがほぼ確定なので6${SYM[fit]}` };
       }
@@ -4263,6 +4287,15 @@
               x = TOX.doublerRebid(hh, Y, adv, jumpN, okA, cheapOf);
             }
             else if (k === 7 && cueC(auction[i0 + 3])) x = TOX.advancerAfterReply(hh, Y, auction[i0 + 5], okA, cheapOf);
+            else if (k === 7 && cueC(auction[i0 + 5]) && !cueC(auction[i0 + 3])) {
+              // ダブルした人のキュービッド（強い手、フォーシング）：4枚のメジャー → ストッパーがあればNT → 自分のスートをもう一度
+              const M = ['H', 'S'].filter(s => s !== Y && hh.len[s] >= 4 && auction[i0 + 3][1] !== s).sort((a, b) => hh.len[b] - hh.len[a])[0];
+              const own = isBid(auction[i0 + 3]) ? auction[i0 + 3][1] : null;
+              if (M && okA(cheapOf(M))) x = { call: cheapOf(M), why: `パートナーのキュービッド（強い手、フォーシング）に、${JA_SUIT[M]}4枚を示す` };
+              else if (hh.stopper(Y) && cheapOf('N') && levelOf(cheapOf('N')) <= 3) x = { call: cheapOf('N'), why: `パートナーのキュービッドに、${JA_SUIT[Y]}のストッパーがあるのでNT` };
+              else if (own && own !== 'N' && cheapOf(own)) x = { call: cheapOf(own), why: `パートナーのキュービッドに、${JA_SUIT[own]}をもう一度（パスはしない）` };
+              else { const L2 = SUITS.filter(s => s !== Y).sort((a, b) => hh.len[b] - hh.len[a])[0]; x = { call: cheapOf(L2), why: `パートナーのキュービッドに、一番長い${JA_SUIT[L2]}（パスはしない）` }; }
+            }
             else if (k === 9 && cueC(auction[i0 + 3]) && /^3[HS]$/.test(auction[i0 + 7])) x = TOX.doublerAfterInvite(hh, auction[i0 + 7][1]);
           } catch (e) { x = null; }
           if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'tox' };
@@ -4492,7 +4525,18 @@
         if (fi >= 0 && mineSideAt(fi)) compLate = { oppSuits: oppSuitsOf() };
         // 敵がオープンし、自分たちがオーバーコール（スート・1NT・ダブル）した後：フリーランのルールは使わず、競り合いの判断だけ
         else if (ourFirstCall && ourFirstCall !== 'XX') compLate = { oppSuits: oppSuitsOf(), oppOpened: true };
-        else return { call: 'P', why: '敵がオープンした後の、2回目以降の競り合い（まだ決めていないところ）：パス', source: 'rule', ruleId: 'competitive' };
+        else {
+          // 自分たちがまだ何もビッドしていない：敵が2の代以下で止まりそうなら、4番手と同じ考え方で入る（遅れて入る）
+          const opp1 = auction.find(c => isBid(c)), lastB = [...auction].reverse().find(c => isBid(c));
+          if (opp1 && /^1[CDHS]$/.test(opp1) && lastB && levelOf(lastB) <= 2 && auction[auction.length - 1] !== 'P' || false) {
+            const okA = c => legalInAuction(c, auction, dealer);
+            const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (okA(lv2 + s)) return lv2 + s; return null; };
+            let x = null;
+            try { x = FOURTH.pick(evaluate(hand), opp1[1], lastB, okA, cheapOf); } catch (e) { x = null; }
+            if (x && x.call !== 'P' && okA(x.call)) return { call: x.call, why: '遅れて入る：' + x.why, source: 'rule', ruleId: 'fourth' };
+          }
+          return { call: 'P', why: '敵がオープンした後の、2回目以降の競り合い（まだ決めていないところ）：パス', source: 'rule', ruleId: 'competitive' };
+        }
       }
     }
     // 1NTオーバーコールは16〜18点なので、レスポンダーは1点多く、オーバーコールした人は1点少なく数えて1NTオープンと同じに扱う

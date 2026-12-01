@@ -305,7 +305,11 @@
     };
     if (dShape && !preferOC) { const x = dbl(); if (x) return x; }
     const cand = candidate(hand, open);
-    if (!cand) return { call: 'P', why: '介入し得る形・強さではないのでパス', cand: null };
+    if (!cand) {
+      // オーバーコールするには強すぎる手（補正込み17.5点以上）は、まずダブル（後で自分のスートかNT）
+      if (evaluate(hand).adjNoLen >= 17.5) return { call: 'X', why: `オーバーコールするには強すぎる手（補正込み${Math.round(evaluate(hand).adjNoLen * 10) / 10}点）なので、まずダブル（後で自分のスートかNT）`, cand: { type: 'X', call: 'X' } };
+      return { call: 'P', why: '介入し得る形・強さではないのでパス', cand: null };
+    }
     const ocNote = preferOC ? `（ダブルの形だが、アンビッドのメジャーが3枚だけでスートの内容が良い（リードショーイング${preferOC.lead.toFixed(1)}）のでスートでのオーバーコールを優先）` : '';
     const params = estimate(hand, open, cand);
     const m4 = cand.type === 'weak' && unbidMajor4(hand, open, cand.call);
