@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.32.0';
+  const ENGINE_VERSION = '0.33.0';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1496,6 +1496,341 @@
       return null;
     }
     return { afterOpen, protect };
+  })();
+
+  // ===== 敵の1NTオープンへの防御：マルチランディー（直後・バランシング） =====
+  //   X＝強い手（ペナルティ。ふつう17点以上）。パスト・ハンドのX＝♣か♦の1スーター
+  //   2♣＝♥と♠（5-4以上）、2♦＝どちらかのメジャーの6枚（1スーター）、2♥＝♥5枚以上とマイナー、2♠＝♠5枚以上とマイナー、
+  //   2NT＝♣と♦の5-5以上、3♣・3♦＝良い6枚以上の1スーター、3♥・3♠＝ふつうのプリエンプト
+  const ML = (() => {
+    const T = s => JA_SUIT[s];
+    const minorOf = h => (h.len.C >= h.len.D ? 'C' : 'D');
+    // 強さ：2スーターはHCP＋（2スートの枚数の合計−9）が8以上、1スーターは8点以上（私の判断）
+    function direct(h, ok, passed) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const raw = h.rawHcp, L = h.len;
+      let r;
+      if (passed) {
+        const m = ['C', 'D'].find(s => L[s] >= 6 && h.top3(s) >= 1);
+        if (m && raw >= 6 && (r = B('X', `パスト・ハンドのダブル＝♣か♦の1スーター（${T(m)}${L[m]}枚）`))) return r;
+      }
+      const flat = SUITS.every(s => L[s] >= 2) && SUITS.every(s => L[s] <= 5);
+      if (!passed && raw >= 17 && flat && (r = B('X', `17点以上（${raw}点）なのでダブル（ペナルティ。1NTをダウンさせたい強い手）`))) return r;
+      const two = (a, b) => raw + (L[a] + L[b] - 9);
+      // 2♣：両メジャー（5-4以上）
+      if (L.H >= 4 && L.S >= 4 && L.H + L.S >= 9 && two('H', 'S') >= 8 && (r = B('2C', `ハート${L.H}枚・スペード${L.S}枚の両メジャーなので2♣（マルチランディー）`))) return r;
+      // 2♥・2♠：メジャー5枚以上とマイナー（5枚が望ましいが良い4枚でも）
+      for (const M of ['H', 'S']) {
+        const m = minorOf(h);
+        if (L[M] >= 5 && L[m] >= 4 && (L[m] >= 5 || h.top3(m) >= 1) && two(M, m) >= 8 && (r = B('2' + M, `${T(M)}${L[M]}枚と${T(m)}${L[m]}枚なので2${SYM[M]}（メジャーとマイナー）`))) return r;
+      }
+      if (L.C >= 5 && L.D >= 5 && two('C', 'D') >= 7 && (r = B('2N', `♣と♦の5-5以上なので2NT`))) return r;
+      // メジャーの1スーター：6枚以上（良い5枚は除く。私の判断）→2♦。7枚以上で弱ければ3の代のプリエンプト
+      for (const M of ['S', 'H']) {
+        if (L[M] >= 7 && raw <= 9 && h.top3(M) >= 1 && (r = B('3' + M, `${T(M)}${L[M]}枚で弱いので3${SYM[M]}（ふつうのプリエンプト）`))) return r;
+        if (L[M] >= 6 && raw >= 8 && (r = B('2D', `${T(M)}${L[M]}枚の1スーターなので2♦（マルチランディー：どちらかのメジャーの6枚）`))) return r;
+      }
+      for (const m of ['C', 'D']) if (L[m] >= 6 && h.top3(m) >= 1 && raw >= 8 && (r = B('3' + m, `${T(m)}の良い${L[m]}枚の1スーターなので3${SYM[m]}`))) return r;
+      if (!passed && raw >= 17 && (r = B('X', `17点以上（${raw}点）なのでダブル`))) return r;
+      return { call: 'P', why: '敵の1NTに、マルチランディーで示せる形・強さがないのでパス' };
+    }
+    // パートナーのマルチランディーの後（敵がパス）
+    function advance(h, ov, ok) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const p = h.rawHcp, L = h.len;
+      let r;
+      if (ov === '2C') {
+        if (L.C >= 6 && L.H <= 1 && L.S <= 1 && (r = B('P', '長くて良い♣があり、メジャーを選ぶよりましなのでパス'))) return r;
+        const M4 = ['H', 'S'].filter(M => L[M] >= 4).sort((a, b) => L[b] - L[a])[0];
+        if (M4 && p >= 12 && (r = B('4' + M4, `${T(M4)}${L[M4]}枚でゲームの強さがあるので4${SYM[M4]}`))) return r;
+        if (M4 && p >= 10 && (r = B('3' + M4, `${T(M4)}${L[M4]}枚で招待の強さなので3${SYM[M4]}（INV）`))) return r;
+        if (L.H === L.S && (r = B('2D', `両メジャーが同じ長さ（${L.H}枚ずつ）なので2♦（長い方のメジャーを聞く）`))) return r;
+        if (p >= 11 && L.H <= 2 && L.S <= 2 && (r = B('2N', '3枚のメジャーがなく招待の強さなので2NT（ナチュラル）'))) return r;
+        for (const m of ['D', 'C']) if (L[m] >= 6 && h.top3(m) >= 1 && p >= 8 && L.H <= 2 && L.S <= 2 && (r = B('3' + m, `${T(m)}の良い6枚なので3${SYM[m]}（コンストラクティブ）`))) return r;
+        const M = L.H > L.S ? 'H' : 'S';
+        return B('2' + M, `${T(M)}の方が長いので2${SYM[M]}（NF）`);
+      }
+      if (ov === '2D') {
+        if (L.D >= 5 && L.H <= 2 && L.S <= 2 && p < 10 && (r = B('P', 'ダイヤが長くメジャーが短い弱い手なのでパス'))) return r;
+        if (p >= 13 && L.H >= 3 && L.S >= 3 && (r = B('2N', '両方のメジャーにサポートがあり、ゲームの可能性があるので2NT（強さを聞く）'))) return r;
+        if (p >= 13 && L.H <= 2 && L.S <= 2 && SUITS.every(s => h.stopper(s) || L[s] <= 2) && (r = B('3N', 'NT向きのオープンの強さで、メジャーに興味がないので3NT（to play）'))) return r;
+        for (const m of ['C', 'D']) {
+          if (L[m] >= 6 && h.top3(m) >= 2 && p >= 15 && (r = B('4' + m, `${T(m)}の良い6枚以上の強い手なので4${SYM[m]}（GF）`))) return r;
+          if (L[m] >= 6 && h.top3(m) >= 1 && p >= 10 && L.H <= 2 && L.S <= 2 && (r = B('3' + m, `${T(m)}の良い6枚で招待の強さなので3${SYM[m]}`))) return r;
+        }
+        if (L.H >= 4 && L.S >= 2 && (r = B('2S', 'パス・オア・コレクトの2♠（♠ならパス、♥なら3♥。♥のサポートがある）'))) return r;
+        return B('2H', 'パス・オア・コレクトの2♥（♥ならパス、♠なら2♠）');
+      }
+      if (ov === '2H' || ov === '2S') {
+        const M = ov[1];
+        if (L[M] >= 3) {
+          if (p >= 12 && (r = B('4' + M, `パートナーの${T(M)}にフィットし、ゲームの強さがあるので4${SYM[M]}`))) return r;
+          if (p >= 10 && (r = B('3D', `パートナーの${T(M)}にフィットし招待以上なので3♦（♦とは関係ない）`))) return r;
+          if (p >= 7 && (r = B('3' + M, `パートナーの${T(M)}にフィットし、7〜9点なので3${SYM[M]}（コンストラクティブ）`))) return r;
+          return { call: 'P', why: `パートナーの${T(M)}でよいのでパス` };
+        }
+        if (L[M] <= 1 && L.C >= 3 && L.D >= 3) {
+          if (p >= 10 && (r = B('2N', `${T(M)}が短く招待以上なので2NT（マイナーを聞く）`))) return r;
+          if (r = B('3C', `${T(M)}が短いので3♣（パス・オア・コレクト）`)) return r;
+        }
+        if (M === 'H' && L.S >= 5 && p >= 8 && (r = B('2S', 'スペード5枚以上なので2♠（ナチュラル・コンストラクティブ、NF）'))) return r;
+        if (M === 'S' && L.H >= 5 && h.top3('H') >= 1 && p >= 8 && (r = B('3H', 'ハートの良い5枚以上なので3♥（ナチュラル・コンストラクティブ、NF）'))) return r;
+        return { call: 'P', why: `パートナーの${T(M)}でよいのでパス` };
+      }
+      if (ov === '2N') {
+        if (p >= 13 && (L.C >= 4 || L.D >= 4)) { const m = L.D > L.C ? 'D' : 'C'; if (r = B('5' + m, `パートナーのマイナーの2スーターに${T(m)}${L[m]}枚でゲームの強さがあるので5${SYM[m]}`)) return r; }
+        for (const M of ['S', 'H']) if (L[M] >= 6 && h.top3(M) >= 1 && (r = B('3' + M, `${T(M)}の良い6枚なので3${SYM[M]}（ナチュラル、NF）`))) return r;
+        const m = L.D > L.C ? 'D' : 'C';
+        return B('3' + m, `パートナーのマイナーの2スーターに、${m === 'C' ? 'クラブの方が長いか同じ' : 'ダイヤの方が長い'}ので3${SYM[m]}`);
+      }
+      if (/^3[CD]$/.test(ov)) {
+        const m = ov[1];
+        if (L[m] >= 3 && p >= 14 && (r = B('5' + m, `パートナーの${T(m)}にフィットしゲームの強さがあるので5${SYM[m]}`))) return r;
+        if (p >= 14 && SUITS.every(s => s === m || h.stopper(s) || L[s] <= 1) && (r = B('3N', 'ストッパーがありゲームの強さがあるので3NT'))) return r;
+        return { call: 'P', why: `パートナーの${T(m)}でパス` };
+      }
+      if (ov === 'X') return { call: 'P', why: 'パートナーのペナルティ・ダブルなのでパス' };
+      return null;
+    }
+    // パスト・ハンドのX（♣か♦の1スーター）へは2♣（パス・オア・コレクト）
+    function advancePassedX(h, ok) { return ok('2C') ? { call: '2C', why: 'パスト・ハンドのダブル（♣か♦の1スーター）に2♣（♣ならパス、♦なら2♦）' } : null; }
+    // マルチランディーをした人の2回目
+    function rebid(h, ov, adv, ok, passed) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const p = h.rawHcp, L = h.len, max = p >= 13, med = p >= 10;
+      let r;
+      if (ov === 'X' && passed && adv === '2C') {
+        if (L.D >= 6 && L.D > L.C) return B('2D', 'パス・オア・コレクト：♦の1スーターなので2♦');
+        return { call: 'P', why: 'パス・オア・コレクト：♣の1スーターなのでパス' };
+      }
+      if (ov === '2C') {
+        if (adv === '2D') { const M = L.H > L.S ? 'H' : L.S > L.H ? 'S' : 'H'; const c = (max ? '3' : '2') + M; return B(c, `長い方のメジャー（${T(M)}）を示す${max ? '（強いのでジャンプ）' : ''}`); }
+        if (adv === '2N' && p >= 12) return B('3N', '2NT（招待）に、強いので3NT');
+        if (/^3[HS]$/.test(adv) && p >= 12) return B('4' + adv[1], '招待に、強いのでゲーム');
+        return { call: 'P', why: 'パートナーのビッドでパス' };
+      }
+      if (ov === '2D') {
+        const M = L.S >= 6 || (L.S >= L.H) ? 'S' : 'H';
+        if (adv === '2H') return M === 'H' ? { call: 'P', why: 'パス・オア・コレクト：ハートなのでパス' } : B('2S', 'パス・オア・コレクト：スペードなので2♠');
+        if (adv === '2S') return M === 'S' ? { call: 'P', why: 'パス・オア・コレクト：スペードなのでパス' } : B('3H', 'パス・オア・コレクト：ハートなので3♥');
+        if (adv === '3H') return M === 'H' ? { call: 'P', why: 'パス・オア・コレクト：ハートなのでパス' } : B(max ? '4S' : '3S', 'パス・オア・コレクト：スペードなのでスペード');
+        if (adv === '2N') {
+          if (!med) return B('3C', '2NT（強さを聞く）に、ミニマムなので3♣（スートは不明）');
+          if (!max) return B(M === 'H' ? '3D' : '3H', `2NT（強さを聞く）に、ミディアムで${T(M)}なので${M === 'H' ? '3♦' : '3♥'}`);
+          return B(M === 'H' ? '3S' : '3N', `2NT（強さを聞く）に、マキシマムで${T(M)}なので${M === 'H' ? '3♠' : '3NT'}`);
+        }
+        return { call: 'P', why: 'パートナーのビッドでパス' };
+      }
+      if (ov === '2H' || ov === '2S') {
+        const M = ov[1], m = L.C >= L.D ? 'C' : 'D';
+        if (adv === '2N') { const c = max ? (m === 'C' ? '3H' : '3S') : (m === 'C' ? '3C' : '3D'); return B(c, `マイナーを聞かれたので、${T(m)}・${max ? 'マキシマム' : 'ミニマム'}を示す（${callText(c)}）`); }
+        if (adv === '3C') return m === 'C' ? { call: 'P', why: 'パス・オア・コレクト：クラブなのでパス' } : B('3D', 'パス・オア・コレクト：ダイヤなので3♦');
+        if (adv === '3D') return B(max ? '4' + M : '3' + M, `${T(M)}のフィットの招待に、${max ? 'マキシマムなのでゲーム' : 'ミニマムなので3の代で止める'}`);
+        if (adv === '3' + M && max) return B('4' + M, 'コンストラクティブのレイズに、マキシマムなのでゲーム');
+        return { call: 'P', why: 'パートナーのビッドでパス' };
+      }
+      return null;
+    }
+    // アスキングへの答えの後のパートナー（2回目）
+    function adv2(h, ov, adv, ans, ok) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const p = h.rawHcp, L = h.len;
+      let r;
+      if (ov === '2C' && adv === '2D' && isBid(ans) && /[HS]/.test(ans[1])) {
+        const M = ans[1];
+        if (L[M] >= 3 && p >= 12 && levelOf(ans) < 4) return B('4' + M, 'ゲームの強さがありフィットしたのでゲーム');
+        if (L[M] >= 3 && p >= 10 && ans[0] === '2') return B('3' + M, '3枚のサポートで招待');
+        return { call: 'P', why: 'パス' };
+      }
+      if (ov === '2D' && adv === '2N') {
+        const est = ans === '3C' ? 8 : (ans === '3D' || ans === '3H') ? 11 : 14;
+        const M = ans === '3D' || ans === '3S' ? 'H' : ans === '3H' || ans === '3N' ? 'S' : null;
+        if (!M) return p >= 15 ? B('3D', 'ミニマムでもゲームの強さがあるので3♦（スートを聞く。3♥＝♠、3♠＝♥）') : B('3H', 'ミニマムなので3♥（パス・オア・コレクト）');
+        if (L[M] >= 3 && p + est >= 24) return B('4' + M, `${T(M)}にフィットし、合わせてゲームの強さがあるので4${SYM[M]}`);
+        if (ans === '3N') return { call: 'P', why: '3NTでパス' };
+        const c = '3' + M;
+        if (ok(c)) return { call: c, why: `ゲームの強さがないので3${SYM[M]}で止める` };
+        return B('4' + M, `${T(M)}で止める（4の代）`);
+      }
+      if ((ov === '2H' || ov === '2S') && adv === '2N') {
+        const M = ov[1];
+        const m = ans === '3C' || ans === '3H' ? 'C' : 'D', max = ans === '3H' || ans === '3S';
+        if (L[M] >= 3 && p + (max ? 13 : 9) >= 25) return B('4' + M, `${T(M)}にフィットしてゲームの強さがあるので4${SYM[M]}`);
+        if (L[m] >= 4 && p + (max ? 13 : 9) >= 28) return B('5' + m, `${T(m)}にフィットしてゲームの強さがあるので5${SYM[m]}`);
+        if (p + (max ? 13 : 9) >= 25 && SUITS.every(s => s === M || s === m || h.stopper(s)) && (r = B('3N', 'ストッパーがありゲームの強さがあるので3NT'))) return r;
+        if (!max) return { call: 'P', why: 'ミニマムなのでパス' };
+        const c = '4' + m;
+        return B(c, `${T(m)}で止める`) || { call: 'P', why: 'パス' };
+      }
+      return null;
+    }
+    return { direct, advance, advancePassedX, rebid, adv2 };
+  })();
+
+  // ===== 敵の4Mに対する4NT＝テイクアウト =====
+  //   （自分たちのフィットが決まっているときはRKCB、トリックで3NTを言った後に敵が4の代を言ったときはto playなので、ここでは扱わない）
+  //   4♥への4NT＝両マイナー（♠は4♠かネガティブ・ダブル）。4♠への4NT＝アンビッドの2スーター（か、♦・♥に戻せる手）
+  //   1m (4♥) X は原則ネガティブ（テイクアウト寄り）、1♥ (4♠) X はカード
+  const FN = (() => {
+    const T = s => JA_SUIT[s];
+    // 敵の4Mのオープンの直後
+    function direct(h, O, ok, shift) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const raw = h.rawHcp + shift, L = h.len;
+      let r;
+      if (O === 'H') {
+        if (L.S >= 6 && h.top3('S') >= 1 && raw >= 12 && (r = B('4S', 'スペードの良い6枚以上で強いので4♠（ナチュラル）'))) return r;
+        if (L.C >= 5 && L.D >= 5 && raw >= 10 && (r = B('4N', '♣と♦の5-5以上なので4NT（4♥に対する4NTは両マイナー）'))) return r;
+      } else {
+        const two = ['C', 'D', 'H'].filter(s => L[s] >= 5);
+        if (two.length >= 2 && raw >= 10 && (r = B('4N', `アンビッドの2スーター（${two.map(T).join('と')}）なので4NT（4♠に対する4NTはテイクアウト）`))) return r;
+        if (L.H >= 6 && h.top3('H') >= 2 && raw >= 15 && (r = B('5H', 'ハートの良い6枚以上で強いので5♥'))) return r;
+      }
+      for (const m of ['C', 'D']) if (L[m] >= 7 && h.top3(m) >= 2 && raw >= 13 && (r = B('5' + m, `${T(m)}の良い${L[m]}枚の1スーターで強いので5${SYM[m]}`))) return r;
+      if (L[O] <= 1 && raw >= 15 && (r = B('X', `${T(O)}が${L[O]}枚で15点以上なのでダブル（${O === 'H' ? 'テイクアウト' : 'カード'}）`))) return r;
+      if (raw >= 17 && L[O] <= 2 && (r = B('X', '強い手なのでダブル'))) return r;
+      return { call: 'P', why: '敵の4Mに、動ける形・強さがないのでパス' };
+    }
+    // 自分たちの1の代のオープン-(4M)-レスポンダー
+    function resp(h, O, M, ok) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const raw = h.rawHcp, L = h.len;
+      let r;
+      const two = (a, na, b, nb) => L[a] >= na && L[b] >= nb;
+      let fn = null;
+      if (O === 'C' && M === 'S' && two('D', 5, 'H', 5)) fn = '♦5枚以上と♥5枚以上';
+      if (O === 'C' && M === 'H' && two('C', 4, 'D', 6)) fn = '♣4枚以上と♦6枚以上';
+      if (O === 'D' && M === 'S' && (two('C', 5, 'H', 5) || two('D', 4, 'H', 5))) fn = L.C >= 5 ? '♣5枚以上と♥5枚以上' : '♦4枚以上と♥5枚以上';
+      if (O === 'D' && M === 'H' && two('C', 6, 'D', 4)) fn = '♣6枚以上と♦4枚以上';
+      if (O === 'H' && M === 'S' && (two('C', 5, 'D', 5) || (L.H >= 3 && raw >= 13))) fn = L.H >= 3 && raw >= 13 ? '♥3枚以上で6♥への招待' : '♣と♦の5-5以上';
+      if (O === 'S' && M === 'H' && two('C', 5, 'D', 5)) fn = '♣と♦の5-5以上';
+      if (fn && raw >= 8 && (r = B('4N', `${fn}なので4NT（敵の4Mに対する4NTはテイクアウト）`))) return r;
+      if (M === 'H' && L.S >= 6 && raw >= 9 && (r = B('4S', 'スペード6枚以上なので4♠（ナチュラル）'))) return r;
+      if (O === M) return null;
+      if (L[O] >= (isMaj(O) ? 3 : 5) && raw >= 10) { const c = '5' + O; if (rankOf(c) > rankOf('4' + M) && (r = B(c, `パートナーの${T(O)}にフィットしたので${callText(c)}`))) return r; }
+      if (raw >= 9 && (r = B('X', M === 'S' && O === 'H' ? 'ダブル（カード。テイクアウトしたいときは4NT）' : 'ダブル（ネガティブ・ダブル。テイクアウト寄り）'))) return r;
+      return { call: 'P', why: '敵の4Mに、動ける形・強さがないのでパス' };
+    }
+    // 自分たちのオープン-(1♠/2♥のオーバーコール)-X（ネガティブ）-(4M)-オープナー
+    function opener(h, O, M, ok) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const raw = h.rawHcp, L = h.len;
+      let r;
+      if (O === 'C' && M === 'S' && ((L.C >= 6 && L.D >= 4) || (L.H >= 4 && raw >= 15)) && (r = B('4N', L.H >= 4 && raw >= 15 ? 'ハート4枚以上で6♥への招待なので4NT（パートナーのマイナーの後に5♥）' : '♣6枚以上と♦4枚以上なので4NT（テイクアウト）'))) return r;
+      if (O === 'D' && M === 'S' && ((L.C >= 4 && L.D >= 6) || (L.H >= 4 && raw >= 15)) && (r = B('4N', L.H >= 4 && raw >= 15 ? 'ハート4枚以上で6♥への招待なので4NT（パートナーのマイナーの後に5♥）' : '♣4枚以上と♦6枚以上なので4NT（テイクアウト）'))) return r;
+      if (O === 'S' && M === 'H' && L.S === 5 && L.H === 0 && L.D === 4 && L.C === 4 && (r = B('4N', '5044なので4NT（テイクアウト）'))) return r;
+      if (O === 'H' && M === 'S' && ((L.S === 0 && L.H >= 5 && L.D >= 4 && L.C >= 4) || raw >= 15) && (r = B('4N', L.S === 0 ? '0544の形なので4NT（テイクアウト）' : '6♥への招待なので4NT（パートナーのマイナーの後に5♥）'))) return r;
+      if (raw >= 16 && L[M] <= 1 && (r = B('X', '強い手なのでダブル'))) return r;
+      return null;
+    }
+    // パートナーの4NT（テイクアウト）への答え：示された2スートのうち長い方（5の代）
+    function answer(h, suits, ok) {
+      const s = suits.slice().sort((a, b) => h.len[b] - h.len[a] || rankOf('5' + a) - rankOf('5' + b))[0];
+      const c = '5' + s;
+      return ok(c) ? { call: c, why: `パートナーの4NT（テイクアウト）に、${T(s)}の方が長いので${callText(c)}` } : null;
+    }
+    return { direct, resp, opener, answer };
+  })();
+
+  // ===== 競り合いのオープナーのリビッド：グッド・バッド2NT =====
+  //   使う場面：オープナーの1の代のスート（1♠以外）-(LHO：パス・X・1の代のオーバーコール)-レスポンダー（1の代のスート・1NT・ネガティブX）
+  //   -(RHO：オープナーのスートより高い2の代のビッド)-オープナー
+  //   2NT＝グッド・バッド2NT：①3の代で競り合いたい11〜14点の手（2の代でプレイできないスート）②18〜19点のバランス（次に3NT）
+  //   3の代のスート＝15〜17点のINV（NF）、キュービッド＝GF、ゲーム＝プレイしたい、X＝場面によって（サポート・テイクアウト）
+  //   1♠オープンでは使わない：2♠＝6枚以上ミニマム、3m＝5-5以上INV、2NT＝ナチュラルINV
+  const GB = (() => {
+    const T = s => JA_SUIT[s];
+    // 文脈：auction の o（自分たちのオープン）から
+    function ctx(auction, o) {
+      const open = auction[o], L = auction[o + 1], R = auction[o + 2], Y = auction[o + 3];
+      if (!/^1[CDHS]$/.test(open || '') || !L || !R || !Y) return null;
+      if (!(L === 'P' || L === 'X' || (isBid(L) && levelOf(L) === 1 && L[1] !== 'N'))) return null;
+      if (!((isBid(R) && levelOf(R) === 1) || (R === 'X' && isBid(L)))) return null;
+      if (!(isBid(Y) && levelOf(Y) === 2 && Y[1] !== 'N' && (rankOf(Y) > rankOf('2' + open[1]) || open[1] === 'S'))) return null;
+      const O = open[1], rs = isBid(R) && R[1] !== 'N' ? R[1] : null, ls = isBid(L) ? L[1] : null;
+      return { O, rs, ls, R, Y: Y[1], nt: R === '1N', neg: R === 'X' };
+    }
+    // オープナーの2回目
+    function opener(h, c, ok, cheapOf) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const { O, rs, ls, Y, nt, neg } = c, v = h.rawHcp, raw = h.rawHcp, L = h.len; // 点数はHCPで（11〜14・15〜17・18〜19）
+      const oppS = [Y, ls].filter(Boolean);
+      const stop = oppS.every(s => h.stopper(s));
+      const bal = SUITS.every(s => L[s] >= 2) && SUITS.every(s => L[s] <= 5);
+      let r;
+      // 1♠オープン
+      if (O === 'S') {
+        if (L.S >= 6 && v < 15 && (r = B('2S', 'スペード6枚以上・ミニマムなので2♠'))) return r;
+        if (L.S >= 6 && v >= 15 && (r = B('3S', 'スペード6枚以上・15〜17点なので3♠（INV）'))) return r;
+        for (const m of ['C', 'D']) if (m !== Y && L[m] >= 5 && v >= 15 && (r = B(cheapOf(m), `スペードと${T(m)}の5-5以上・INVなので${callText(cheapOf(m))}`))) return r;
+        if (bal && raw >= 15 && raw < 18 && stop && (r = B('2N', 'バランスで招待の強さなので2NT（ナチュラルINV）'))) return r;
+        if (raw >= 15 && L[Y] <= 2 && (r = B('X', 'ミニマムでなく、敵のスートが短いのでテイクアウト・ダブル'))) return r;
+        return { call: 'P', why: '1♠オープンで、競り合う形・強さがないのでパス' };
+      }
+      // レスポンダーのメジャーへのサポート
+      if (rs && isMaj(rs) && rs !== Y) {
+        const two = '2' + rs, three = '3' + rs;
+        if (ok(two) && L[rs] >= 3 && v < 15 && (r = B(two, `${T(rs)}${L[rs]}枚のサポート・ミニマムなので${callText(two)}`))) return r;
+        if (L[rs] >= 4 && v >= 18 && (r = B('4' + rs, `${T(rs)}4枚のサポートで強いので4${SYM[rs]}`))) return r;
+        if (L[rs] >= 4 && v >= 15 && (r = B(three, `${T(rs)}4枚のサポートで15〜17点なので${callText(three)}（INV）`))) return r;
+        if (L[rs] >= 4 && !ok(two) && (r = B('2N', `${T(rs)}4枚のサポート・ミニマムなのでグッド・バッド2NT（その後で3${SYM[rs]}）`))) return r;
+        if (L[rs] === 3 && v >= 15 && (r = B('X', `${T(rs)}3枚で15点以上なのでダブル`))) return r;
+      }
+      // 18〜19点のバランス
+      if (bal && raw >= 18 && raw < 20) {
+        if (nt && (r = B('3N', '18〜19点のバランスなので3NT（1NTの応答の後はすぐ3NT）'))) return r;
+        if (stop && (r = B('2N', '18〜19点のバランスなのでグッド・バッド2NT（次に3NT）'))) return r;
+      }
+      // ゲームフォーシングの強い手：キュービッド
+      if (v >= 18 && (r = B(cheapOf(Y), `ゲームフォーシングの強い手なのでキュービッド（${callText(cheapOf(Y))}）`))) return r;
+      // 自分のスート（1NTの応答の後は5枚以上、それ以外は6枚以上）
+      const need = nt ? 5 : 6;
+      if (L[O] >= need) {
+        if (v >= 15 && (r = B(cheapOf(O), `${T(O)}${L[O]}枚で15〜17点なので${callText(cheapOf(O))}（INV）`))) return r;
+        if (levelOf(cheapOf(O)) === 3 && L[O] >= 6 && (r = B('2N', `${T(O)}${L[O]}枚・ミニマムで競り合いたいのでグッド・バッド2NT（その後で3${SYM[O]}）`))) return r;
+      }
+      // 5-5以上の2スーター
+      const Z = SUITS.filter(s => s !== O && !oppS.includes(s) && s !== rs && L[s] >= 5 && L[O] >= 5)[0];
+      if (Z) {
+        if (v >= 15 && (r = B(cheapOf(Z), `${T(O)}と${T(Z)}の5-5以上・INVなので${callText(cheapOf(Z))}`))) return r;
+        if (levelOf(cheapOf(Z)) === 3 && (r = B('2N', `${T(O)}と${T(Z)}の5-5以上・ミニマムで競り合いたいのでグッド・バッド2NT`))) return r;
+      }
+      // リバース（1♣-(P)-1NT-(2♠)-3♦＝GF）
+      if (nt && O === 'C' && L.D >= 4 && v >= 17 && (r = B(cheapOf('D'), 'ダイヤ4枚以上の強い手なので3♦（リバース、GF）'))) return r;
+      // レスポンダーのメジャー（5枚以上を示している）にQ以上の2枚：サポートのダブル
+      if (rs && isMaj(rs) && ok('2' + rs) && L[rs] === 2 && /[AKQ]/.test(h.hand[rs]) && (r = B('X', `${T(rs)}にQ以上の2枚のサポートなのでダブル（サポート）`))) return r;
+      // テイクアウト・ダブル（ミニマムではない）
+      if (v >= 14 && L[Y] <= 2 && (r = B('X', `ミニマムでなく（${fmt(v)}点）、${T(Y)}が${L[Y]}枚なのでテイクアウト・ダブル`))) return r;
+      return { call: 'P', why: '競り合う形・強さがないのでパス' };
+    }
+    // グッド・バッド2NTへのレスポンダー（3♣は自動的ではない）
+    function responder(h, c, ok, cheapOf) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const { O, rs, ls, Y } = c, v = h.adj, L = h.len;
+      let r;
+      const oppS = [Y, ls].filter(Boolean);
+      if (v >= 12 && oppS.every(s => h.stopper(s)) && (r = B('3N', 'ゲームの強さがあり、敵のスートにストッパーがあるので3NT'))) return r;
+      if (v >= 12 && (r = B(cheapOf(Y), 'ゲームの強さがあるがストッパーがないのでキュービッド（GF）'))) return r;
+      if (rs && L[rs] >= 6 && (r = B(cheapOf(rs), `${T(rs)}6枚以上なので${callText(cheapOf(rs))}（ナチュラル、NF）`))) return r;
+      if (O === 'D' && L.D >= L.C && (r = B('3D', 'ダイヤの方が長いか同じなので3♦（強くない）'))) return r;
+      if (O === 'H' && L.H >= 3 && (r = B('3H', 'ハート3枚以上なので3♥（プレファレンス）'))) return r;
+      return B('3C', '3♣（リレー。パスされてもよい手）');
+    }
+    // リレーの後のオープナー
+    function opener2(h, c, rr, ok, cheapOf) {
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const { O, rs, Y } = c, raw = h.rawHcp, L = h.len;
+      let r;
+      if (raw >= 18 && (r = B('3N', '18〜19点なので3NT'))) return r;
+      if (rr !== '3C' && rr !== '3D') return { call: 'P', why: 'パートナーのビッドでパス' };
+      // 競り合いたいスート：レスポンダーのメジャー4枚 → 自分の6枚 → 5-5のもう一方
+      if (rs && isMaj(rs) && L[rs] >= 4 && (r = B(cheapOf(rs), `競り合いたいのは${T(rs)}（4枚のサポート）`))) return r;
+      if (L[O] >= 6) { if (rr[1] === O) return { call: 'P', why: `${T(O)}で競り合いたかったのでパス` }; if (r = B(cheapOf(O), `${T(O)}で競り合う`)) return r; }
+      const Z = SUITS.filter(s => s !== O && s !== Y && L[s] >= 5)[0];
+      if (Z) { if (rr[1] === Z) return { call: 'P', why: 'パス' }; if (r = B(cheapOf(Z), `${T(Z)}で競り合う`)) return r; }
+      return { call: 'P', why: 'パス' };
+    }
+    return { ctx, opener, responder, opener2 };
   })();
 
   // ===== 敵のウィーク2（2♦・2♥・2♠）・3の代のプリエンプトへの対応 =====
@@ -3934,6 +4269,50 @@
           if (k >= 4) return { call: 'P', why: 'テイクアウトダブルの後の流れ（まだ決めていないところ）：パス', source: 'rule', ruleId: 'tox' };
         }
       }
+      // 敵の1NTオープン（マルチランディー）・4Mのオープン（4NT＝テイクアウト）：敵がその後パスしている間
+      {
+        const i0 = auction.findIndex(c => c !== 'P');
+        const seatAt = i => SEATS[(d + i) % 4], ew = i => seatAt(i) === 'E' || seatAt(i) === 'W';
+        if (i0 >= 0 && ew(i0) && /^(1N|4H|4S)$/.test(auction[i0])) {
+          const A = auction.slice(i0 + 1);
+          const oppOk = A.every((c, j) => j % 2 === 0 || c === 'P');
+          const ours = A.filter((c, j) => j % 2 === 0);
+          const f = ours.findIndex(c => c !== 'P');
+          const okA = c => legalInAuction(c, auction, dealer);
+          const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (okA(lv2 + s)) return lv2 + s; return null; };
+          const hh = evaluate(hand);
+          // まだ自分たちが動いていない：直後（ours が空）かバランシング（ours=[P] で敵がパス2回）
+          const mySeat2 = seatAt(auction.length);
+          const passedHand = auction.slice(0, i0).some((c, i) => seatAt(i) === mySeat2 && c === 'P');
+          let x = null;
+          if (oppOk) try {
+            const after = f < 0 ? [] : ours.slice(f);
+            if (auction[i0] === '1N') {
+              if (f < 0 && ours.length <= 1) x = ML.direct(hh, okA, passedHand);
+              else if (after.length === 1) {
+                const pPassed = auction.slice(0, i0).some((c, i) => seatAt(i) !== mySeat2 && !ew(i) && c === 'P');
+                x = after[0] === 'X' && pPassed ? ML.advancePassedX(hh, okA) : ML.advance(hh, after[0], okA);
+              }
+              else if (after.length === 2) x = ML.rebid(hh, after[0], after[1], okA, passedHand);
+              else if (after.length === 3) x = ML.adv2(hh, after[0], after[1], after[2], okA);
+            } else {
+              const O = auction[i0][1];
+              if (f < 0 && ours.length <= 1) x = FN.direct(hh, O, okA, ours.length === 1 ? 1.5 : 0);
+              else if (after.length === 1 && after[0] === '4N') x = FN.answer(hh, O === 'H' ? ['C', 'D'] : ['C', 'D', 'H'], okA);
+              else if (after.length === 1 && after[0] === 'X') {
+                const L5 = SUITS.filter(s => s !== O && hh.len[s] >= 5).sort((a, b) => hh.len[b] - hh.len[a])[0];
+                if (O === 'H' && L5 && hh.len.H <= 2) x = { call: cheapOf(L5), why: `パートナーのテイクアウト・ダブルに、${JA_SUIT[L5]}${hh.len[L5]}枚なので${callText(cheapOf(L5))}` };
+                else x = { call: 'P', why: 'パートナーのダブルでパス' };
+              } else if (after.length === 2 && after[0] === '4N') {
+                const s2 = after[1][1], mine = SUITS.filter(s => s !== O && hh.len[s] >= 5);
+                if (mine.includes(s2)) x = { call: 'P', why: 'パートナーが自分のスートを選んだのでパス' };
+                else { const m = mine.find(s => rankOf(cheapOf(s) || '7N') < rankOf('6C')); if (m) x = { call: cheapOf(m), why: `自分のスートの${JA_SUIT[m]}に直す` }; }
+              }
+            }
+          } catch (e) { x = null; }
+          if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: auction[i0] === '1N' ? 'ml' : 'fn' };
+        }
+      }
       // 敵のウィーク2・3の代のプリエンプトへの対応（直後・バランシング・パートナーの行動の後）
       {
         const i0 = auction.findIndex(c => c !== 'P');
@@ -4054,7 +4433,7 @@
               let x = null;
               if (h.len[P2] >= 4) { const c = v >= 17 ? gameCall(P2) : cheapOf(P2); if (okA(c)) x = { call: c, why: `オーバーコールした手が強い（${fmt(v)}点）。パートナーの${JA_SUIT[P2]}にフィットしたので${callText(c)}` }; }
               if (!x && h.len[Z] >= 6) { const c = v >= 16 ? (cheapOf(Z) && (levelOf(cheapOf(Z)) + 1) <= 4 ? (levelOf(cheapOf(Z)) + 1) + Z : cheapOf(Z)) : cheapOf(Z); if (c && okA(c)) x = { call: c, why: `オーバーコールした手が強い（${fmt(v)}点）。${JA_SUIT[Z]}${h.len[Z]}枚なので${callText(c)}` }; }
-              if (!x && h.stopper(O) && okA(cheapOf('N'))) x = { call: v >= 18 && okA('3N') ? '3N' : cheapOf('N'), why: `オーバーコールした手が強く、${JA_SUIT[O]}のストッパーがあるのでNT` };
+              if (!x && O !== 'N' && h.stopper(O) && okA(cheapOf('N'))) x = { call: v >= 18 && okA('3N') ? '3N' : cheapOf('N'), why: `オーバーコールした手が強く、${JA_SUIT[O]}のストッパーがあるのでNT` };
               if (x) return { call: x.call, why: x.why, source: 'rule', ruleId: 'oc-rebid' };
             }
           }
@@ -4173,6 +4552,35 @@
       return res;
     };
     let res = null;
+    if (compLate && !compLate.oppOpened) {
+      const o = auction.findIndex(c => c !== 'P');
+      const okA = c => legalInAuction(c, auction, dealer);
+      const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (okA(lv2 + s)) return lv2 + s; return null; };
+      const k = auction.length - o;
+      let x = null;
+      try {
+        const g = GB.ctx(auction, o);
+        if (g) {
+          if (k === 4) x = GB.opener(h, g, okA, cheapOf);
+          else if (k === 6 && auction[o + 4] === '2N' && auction[o + 5] === 'P' && g.O !== 'S') x = GB.responder(h, g, okA, cheapOf);
+          else if (k === 8 && auction[o + 4] === '2N' && auction[o + 5] === 'P' && auction[o + 7] === 'P' && g.O !== 'S') x = GB.opener2(h, g, auction[o + 6], okA, cheapOf);
+        }
+        // 1x-(1♠/2♥)-X-(4M)：オープナーの4NT＝テイクアウト
+        const O = auction[o] && auction[o][1], Lc = auction[o + 1], Yc = auction[o + 3];
+        if (!x && /^1[CDHS]$/.test(auction[o] || '') && isBid(Lc || '') && auction[o + 2] === 'X' && /^4[HS]$/.test(Yc || '') && Yc[1] === Lc[1]) {
+          const M = Yc[1];
+          if (k === 4) x = FN.opener(h, O, M, okA);
+          else if (k === 6 && auction[o + 4] === '4N' && auction[o + 5] === 'P') x = FN.answer(h, ['C', 'D'], okA);
+          else if (k === 8 && auction[o + 4] === '4N' && auction[o + 7] === 'P' && isBid(auction[o + 6])) {
+            const s2 = auction[o + 6][1];
+            if (h.len.H >= 4 && h.rawHcp >= 15 && s2 !== 'H' && okA('5H')) x = { call: '5H', why: '6♥への招待の4NTだったので5♥に戻す' };
+            else if (h.len[s2] >= 4) x = { call: 'P', why: 'パートナーが選んだスートでよいのでパス' };
+            else { const m = ['C', 'D'].find(t => t !== s2 && h.len[t] >= 5 && okA('5' + t)); x = m ? { call: '5' + m, why: `自分の${JA_SUIT[m]}に直す` } : { call: 'P', why: 'パス' }; }
+          }
+        }
+      } catch (e) { x = null; }
+      if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: x.call === '4N' || /^5/.test(x.call) ? 'fn' : 'gb' };
+    }
     if (compLate) return LATE.pick(h, seq, ctx, auction, dealer, compLate.oppSuits, pipeline, compLate.oppOpened);
     // 敵のテイクアウトダブルの後
     if (compX) {
@@ -4209,6 +4617,24 @@
         return { call: alt, why: `${JA_SUIT[Y]}のストッパーがないのでNTではなく${callText(alt)}（ルールでは${callText(r0.call)}）`, source: 'rule', ruleId: 'comp' };
       }
       return r0;
+    }
+    if (compOpp && /^4[HS]$/.test(compOpp.call) && !compOpp.oc) {
+      const okA = c => legalInAuction(c, auction, dealer);
+      const O = seq[0][1], M = compOpp.s;
+      let x = null;
+      try {
+        if (seq.length === 1) x = FN.resp(h, O, M, okA);
+        else if (seq.length === 2 && seq[1] === '4N') {
+          const suits = O === 'C' && M === 'S' ? ['D', 'H'] : O === 'D' && M === 'S' ? ['C', 'H'] : ['C', 'D'];
+          x = FN.answer(h, O === 'H' && M === 'S' && h.len.H >= 3 ? ['H'] : suits, okA);
+        } else if (seq.length === 3 && seq[1] === '4N' && isBid(seq[2])) {
+          const s2 = seq[2][1];
+          if (O === 'H' && M === 'S' && h.len.H >= 3 && s2 !== 'H') x = { call: '5H', why: '6♥への招待の4NTだったので5♥に戻す' };
+          else if (h.len[s2] >= 4) x = { call: 'P', why: 'パートナーが選んだスートでよいのでパス' };
+          else { const m = SUITS.filter(t => t !== M && t !== s2 && h.len[t] >= 5 && legalInAuction('5' + t, auction, dealer))[0]; x = m ? { call: '5' + m, why: `自分の${JA_SUIT[m]}に直す` } : { call: 'P', why: 'パス' }; }
+        }
+      } catch (e) { x = null; }
+      if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'fn' };
     }
     if (compOpp) {
       // 敵のオーバーコールの後：フリーランの取り決めは使わない

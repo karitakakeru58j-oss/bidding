@@ -1,5 +1,6 @@
 // 新旧のAIのチーム戦（デュプリケート）
-//   node tools/teammatch.js 局数 出力フォルダ 古いAIのフォルダ [--part=k/n] [--seed=数] [--dd]
+//   node tools/teammatch.js 局数 出力フォルダ 古いAIのフォルダ [--part=k/n] [--seed=数] [--dd] [--layouts=数]
+//   --layouts=1：敵の手を配り直さず、実際の配りだけで採点する（速い。10万局のような大きなチーム戦向け）
 //   node tools/teammatch.js --merge 出力フォルダ 部分フォルダ...
 //   古いAIのフォルダには engine.js と overcall.js を置く（例：git show <版>:web/engine.js > old/engine.js）
 //   同じ配りを2つのテーブルでビッドする：テーブル1＝新しいAIが南北・古いAIが東西、テーブル2＝逆
@@ -45,7 +46,7 @@ if (pos[0] === '--merge' || args[0] === '--merge') {
 
 const N = Number(pos[0] || 100), outDir = pos[1] || 'data/teammatch', oldDir = path.resolve(pos[2] || 'old');
 const PART = flag('part') ? String(flag('part')).split('/').map(Number) : null;
-const SEED = Number(flag('seed') || 20261201), DD_ONLY = !!flag('dd');
+const SEED = Number(flag('seed') || 20261201), DD_ONLY = !!flag('dd'), LAYOUTS = Number(flag('layouts') || 16);
 const NEW = require('../web/engine.js'); require('../web/overcall.js');
 const OLD = require(path.join(oldDir, 'engine.js')); require(path.join(oldDir, 'overcall.js'));
 for (const E of [NEW, OLD]) { try { E.overcall.train(require('../data/overcalls.json')); } catch (e) { /* なければそのまま */ } }
@@ -73,7 +74,8 @@ function bid(hands, dealer, nsAI, ewAI) {
     if (PART && i % PART[1] !== PART[0]) continue;
     const T1 = bid(hands, dealer, NEW, OLD), T2 = bid(hands, dealer, OLD, NEW);
     const c1 = NEW.contractOf(T1.auction, dealer), c2 = NEW.contractOf(T2.auction, dealer);
-    const row = { i, dealer, deal: NEW.dealToPbn(hands, 'N'), a1: T1.auction, a2: T2.auction, c1: ctext(c1), c2: ctext(c2), ns1: 0, ns2: 0, imp: 0, split: '' };
+    const row = { i, dealer, deal: NEW.dealToPbn(hands, 'N'), a1: T1.auction, a2: T2.auction, c1: ctext(c1), c2: ctext(c2), ns1: 0, ns2: 0, imp: 0, split: '',
+      r1: T1.steps.map(x => x.ruleId), r2: T2.steps.map(x => x.ruleId) };
     if (row.c1 !== row.c2) {
       // 最初にビッドが分かれたところ：新しいAIの側のルール
       const k = T1.auction.findIndex((x, j) => x !== T2.auction[j]);
@@ -82,7 +84,7 @@ function bid(hands, dealer, nsAI, ewAI) {
         row.split = `${newT.steps[k].ruleId || '?'}（${newT === T1 ? '南北' : '東西'}・${k + 1}番目のコール）`;
       }
       // 同じ敵の手の配り直しで採点（南北から見た期待得点）
-      const opts = { rnd: seeded(SEED + i * 7 + 1), ...(DD_ONLY ? {} : { solveAll: DDS.solveAll }) };
+      const opts = { rnd: seeded(SEED + i * 7 + 1), layouts: LAYOUTS, ...(DD_ONLY ? {} : { solveAll: DDS.solveAll }) };
       const nsScore = async (c, auc) => {
         if (!c) return 0;
         const r = await S.evalContract(DDS.solve, hands, c, auc, dealer, { ...opts, rnd: seeded(SEED + i * 7 + 1) });
