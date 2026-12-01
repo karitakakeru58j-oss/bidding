@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.0';
+  const ENGINE_VERSION = '0.34.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2123,7 +2123,7 @@
         const myFirstIdx = auction.findIndex((c, i) => isBid(c) && seatAt(i) === me);
         const firstOurs = auction.findIndex((c, i) => isBid(c) && mine(i));
         const pBid = auction.some((c, i) => c !== 'P' && mine(i) && seatAt(i) !== me);
-        if (myFirstBid && myFirstIdx === firstOurs && /^([23][DHS]|3C|4[CDHS])$/.test(myFirstBid) && !pBid)
+        if (myFirstBid && myFirstIdx === firstOurs && myFirstIdx === auction.findIndex(c => isBid(c)) && /^([23][DHS]|3C|4[CDHS])$/.test(myFirstBid) && !pBid)
           return out('P', `プリエンプト（${callText(myFirstBid)}）で手を伝え終えていて、パートナーがビッドしていないのでパス`);
       }
       // パートナーのダブルはペナルティとしてパス
@@ -4528,7 +4528,10 @@
         else {
           // 自分たちがまだ何もビッドしていない：敵が2の代以下で止まりそうなら、4番手と同じ考え方で入る（遅れて入る）
           const opp1 = auction.find(c => isBid(c)), lastB = [...auction].reverse().find(c => isBid(c));
-          if (opp1 && /^1[CDHS]$/.test(opp1) && lastB && levelOf(lastB) <= 2 && auction[auction.length - 1] !== 'P' || false) {
+          // 敵が自分たちのスートを上げて（か、同じスートをリビッドして）止まろうとしているときだけ（ゲームフォーシングの途中では入らない）
+          const lastIdx = auction.lastIndexOf(lastB);
+          const raisedOpp = lastB && lastB[1] !== 'N' && auction.some((c, i) => i < lastIdx && isBid(c) && c[1] === lastB[1] && (i - lastIdx) % 2 === 0);
+          if (opp1 && /^1[CDHS]$/.test(opp1) && lastB && levelOf(lastB) <= 2 && raisedOpp && auction[auction.length - 1] !== 'P') {
             const okA = c => legalInAuction(c, auction, dealer);
             const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (okA(lv2 + s)) return lv2 + s; return null; };
             let x = null;
