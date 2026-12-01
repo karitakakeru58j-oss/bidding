@@ -210,7 +210,23 @@
     }
     return null;
   }
+  // AIがそのルール（ruleId）で決める場面を出題する（敵のウィーク2・プリエンプトへの対応、4番手など）
+  function makeRuleQuiz(ids) {
+    for (let t = 0; t < 6000; t++) {
+      let hands = E.deal();
+      let dealer = E.SEATS[Math.floor(Math.random() * 4)];
+      const { auction, steps } = E.autoAuction(hands, dealer, null, 40, { full4: true });
+      const pts = steps.filter(s => (s.seat === 'N' || s.seat === 'S') && ids.includes(s.ruleId) && !(s.call === 'P' && Math.random() < 0.6));
+      if (!pts.length) continue;
+      const pt = pts[Math.floor(Math.random() * pts.length)];
+      if (pt.seat === 'N') { const h2 = {}; for (const k of E.SEATS) h2[ROT[k]] = hands[k]; hands = h2; dealer = ROT[dealer]; }
+      return { hands, dealer, auction: auction.slice(0, pt.index), vul: 'None' };
+    }
+    return null;
+  }
   function makeQuiz(filter) {
+    if (filter === 'vsweak') return makeRuleQuiz(['wk']);
+    if (filter === 'fourth') return makeRuleQuiz(['fourth']);
     if (filter === 'bal') return makeBalQuiz();
     if (filter === 'adv') return makeAdvQuiz();
     if (filter === 'tox') return makeToxQuiz();
