@@ -1529,7 +1529,9 @@
         const c = cheapOf(s);
         if (!c || levelOf(c) > 4 || rankOf(c) >= rankOf(gameCall(s)) && levelOf(c) > 4) continue;
         if (levelOf(c) === 4 && !(isMaj(s) && adj >= 14)) continue;
-        const xShape = h.len[O] <= 2 && oM.every(M => h.len[M] >= 4) && h.len[s] === 5;
+        // 5枚のスートでも、ほかのアンビッドのメジャーが4枚以上ならダブルの形（そのスートしかアンビッドのメジャーがなければオーバーコール）
+        const others = oM.filter(M => M !== s);
+        const xShape = h.len[O] <= 2 && others.length > 0 && others.every(M => h.len[M] >= 4) && h.len[s] === 5;
         if (adj >= 11.5 && raw < 18 && !xShape && (r = B(c, `${T(s)}${h.len[s]}枚の${h.len[s] >= 6 ? '' : '良い'}スートで、補正込み${fmt(adj)}点なので${callText(c)}（ナチュラルなオーバーコール）`))) return r;
       }
       // テイクアウト・ダブル：敵のスートが2枚以下、アンビッドのメジャーが3枚以上、13点以上（3の代は14点以上）
@@ -1630,6 +1632,13 @@
         return null;
       }
       if (levelOf(adv) >= gameLevel(s)) return { call: 'P', why: 'パートナーがゲームを決めたのでパス' };
+      // 18点以上でまずダブルした手：自分の良い5枚以上のスートを示す（パートナーのスートにフィットがなければ）
+      const own = SUITS.filter(x => x !== O && x !== s && h.len[x] >= 5 && h.top3(x) >= 2).sort((a, b) => h.len[b] - h.len[a] || (isMaj(b) - isMaj(a)))[0];
+      if (raw >= 18 && own && h.len[s] < (isMaj(s) ? 4 : 5)) {
+        const c = cheapOf(own), g = gameCall(own);
+        const call = isMaj(own) && c && levelOf(c) >= 3 && raw >= 19 ? g : c;
+        if (call && (r = B(call, `18点以上でまずダブルした手。パートナーの${T(s)}にフィットがないので、自分の${T(own)}${h.len[own]}枚を示す（${callText(call)}）`))) return r;
+      }
       // パートナーの強さの目安：レベンソールの直接の3の代・ジャンプ＝8〜11点（真ん中9.5）、一番安いビッド＝0〜8点（真ん中4）
       const invite = (lv === 2 && isMaj(O) && levelOf(adv) === 3) || (levelOf(adv) - levelOf(cheapOf(s) || adv) === 0 && false) || (lv === 2 && O === 'D' && levelOf(adv) === 3 && isMaj(s));
       const mid = invite ? 9.5 : 4;
@@ -1809,7 +1818,7 @@
             return out(c, `${tag}${T(s)}に${fitLen(s)}枚以上のフィットがあるので、トータルトリックの考え方で${callText(c)}まで競る`);
         }
         // NT：ゲームの強さで敵のスートのストッパーがあれば3NT
-        if (!fits.length && stopAll && tot >= 25 && okA('3N')) return out('3N', `${tag}敵のスートのストッパーがあり、ゲームの強さ${pts}があるので3NT`);
+        if (fits.every(s => !isMaj(s)) && stopAll && tot >= 25 && okA('3N')) return out('3N', `${tag}敵のスートのストッパーがあり、ゲームの強さ${pts}があるので3NT${fits.length ? '（マイナーのフィットより3NT）' : ''}`);
         // ペナルティ・ダブル：敵のスートに4枚以上でストッパー、合わせて22点以上、フィットなし
         const honors = s => (h.hand[s].match(/[AKQJ]/g) || []).length;
         if (lastByOpp && lb[1] !== 'N' && oppSuits.includes(lb[1]) && okA('X') && !fits.length && h.len[lb[1]] >= 4 && honors(lb[1]) >= 2 && h.stopper(lb[1]) && h.adj >= 10 && tot >= 24)
