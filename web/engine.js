@@ -3948,6 +3948,8 @@
             if (k === 1) x = WK.direct(hh, O, lv, okA, cheapOf, 0);
             else if (k === 3 && A[0] === 'P' && A[1] === 'P') x = WK.direct(hh, O, lv, okA, cheapOf, 1.5);
             else if (k === 3 && A[0] !== 'P' && A[1] === 'P') x = WK.advance(hh, O, lv, A[0], okA, cheapOf);
+            // バランシングのダブル・オーバーコールへの答え（(3X)-P-P-X-P-? など。ダブルはテイクアウト）
+            else if (k === 5 && A[0] === 'P' && A[1] === 'P' && A[2] !== 'P' && A[3] === 'P') x = WK.advance(hh, O, lv, A[2], okA, cheapOf);
             else if (k === 5 && A[0] === 'X' && A[1] === 'P' && A[3] === 'P') x = WK.doublerRebid(hh, O, lv, A[2], okA, cheapOf);
             else if (k === 5 && isBid(A[0]) && A[1] === 'P' && A[3] === 'P') x = WK.overcallerRebid(hh, O, A[0], A[2], okA);
             else if (k === 7 && A[0] === 'X' && A[2] === '2N' && A[4] === '3C' && A[1] === 'P' && A[3] === 'P' && A[5] === 'P') x = WK.lebensohl2(hh, O, okA, cheapOf);
