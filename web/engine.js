@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.1';
+  const ENGINE_VERSION = '0.34.2';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1484,12 +1484,13 @@
       return { call: 'P', why: 'バランシングの席だが、ビッドできる形・強さがないのでパス' };
     }
     // 2の代以下でパス-パスで流れてきたコントラクト（敵のビッド）に積極的に競り合う
-    function protect(hand, Y, ok, cheapOf, oursBid) {
+    function protect(hand, Y, ok, cheapOf, oursBid, oppShown = []) {
       const h = evaluate(hand), v = h.adj;
       const B = (call, why) => call && ok(call) ? { call, why } : null;
       let r;
-      const uOk = ['H', 'S'].filter(M => M !== Y && !oursBid.includes(M)).every(M => h.len[M] >= 3);
-      const long = SUITS.filter(s => s !== Y && h.len[s] >= 5).sort((p, q) => h.len[q] - h.len[p] || (isMaj(q) ? 1 : 0) - (isMaj(p) ? 1 : 0))[0];
+      // アンビッドのメジャー：敵が人工的なビッド（マルチランディーの2♣など）で示したスートも敵のスートとして除く
+      const uOk = ['H', 'S'].filter(M => M !== Y && !oursBid.includes(M) && !oppShown.includes(M)).every(M => h.len[M] >= 3);
+      const long = SUITS.filter(s => s !== Y && !oppShown.includes(s) && h.len[s] >= 5).sort((p, q) => h.len[q] - h.len[p] || (isMaj(q) ? 1 : 0) - (isMaj(p) ? 1 : 0))[0];
       if (long && h.len[long] >= 6 && v >= 7) { const c = cheapOf(long); if (c && levelOf(c) <= 3 && (r = B(c, `2の代以下で流れてきたので競り合う：${T(long)}${h.len[long]}枚で${callText(c)}`))) return r; }
       if (h.len[Y] <= 2 && uOk && v >= 9 && (r = B('X', `2の代以下で流れてきたので競り合う：${T(Y)}が${h.len[Y]}枚で9点以上（${fmt(v)}点）なのでダブル`))) return r;
       if (long && v >= 8) { const c = cheapOf(long); if (c && levelOf(c) <= 2 && (r = B(c, `2の代以下で流れてきたので競り合う：${T(long)}5枚で${callText(c)}`))) return r; }
@@ -2114,7 +2115,11 @@
         return Math.max(ctxL, seatAt(firstOf(s)) === me ? 3 : 4);
       };
       const fitLen = s => h.len[s] + pLen(s);
-      const stopAll = oppSuits.every(s => h.stopper(s));
+      // 自分たちの1NTオープンに敵が人工的な2スーター（マルチランディーの2♣・2NT）で入ったときは、3NTにストッパーを求めない
+      //   （1NTのオープナーはたいてい止めている。私の判断）
+      const o1 = auction.findIndex(c => c !== 'P');
+      const artTwo = auction[o1] === '1N' && mine(o1) && /^(2C|2N)$/.test(auction[o1 + 1] || '');
+      const stopAll = artTwo || oppSuits.every(s => h.stopper(s));
       const gameNeed = s => (s === 'N' || isMaj(s)) ? 25 : 28;
       const pts = `（自分${fmt(h.adj)}点＋パートナーの最低${fmt(pMin)}点）`;
       // 自分がウィーク2・プリエンプトをオープンし、パートナーがまだビッドしていなければ、もう競らない（手を伝え終えている）
@@ -2146,6 +2151,8 @@
       const natural = c => {
         if (!isBid(c)) return false;
         const s = c[1];
+        // ステイマン・トランスファーなどの人工的なビッドは、ナチュラルとして扱わない（言えなくても上の代に上げない）
+        if (s !== 'N' && !shownSuits(auction.concat(c), dealer, auction.length).includes(s)) return false;
         if (s === 'N') return stopAll;
         if (oppSuits.includes(s)) return false;
         return h.len[s] >= 4 || (h.len[s] >= 3 && fitLen(s) >= 8);
@@ -3675,6 +3682,42 @@
     return { seq, seqSeats, passedSeats };
   }
 
+  // コール（auction[i]）がナチュラルに示すスート。人工的なビッドを考える：
+  //   敵（か自分たち）の1NTオープンの直後のマルチランディー（2♣＝♥と♠、2♦＝どちらかのメジャー、2NT＝♣と♦）とその答え（2♦の問い・パス・オア・コレクト）、
+  //   1NT・2NTオープンへのステイマン・トランスファー、2♣オープンと2♦の答え
+  function shownSuits(auction, dealer, i) {
+    const c = auction[i];
+    if (!isBid(c)) return [];
+    const d = SEATS.indexOf(dealer), side = k => (SEATS.indexOf(SEATS[(d + k) % 4]) % 2);
+    const o = auction.findIndex(x => x !== 'P');
+    if (o < 0) return [];
+    const open = auction[o];
+    if (i === o) return open === '2C' ? [] : c[1] === 'N' ? [] : [c[1]];
+    const between = (a, b) => auction.slice(a + 1, b);
+    // 自分たちの最初のコール（i より前で同じ側）
+    const firstOfSide = k => auction.findIndex((x, j) => j > o && x !== 'P' && side(j) === side(k));
+    if (open === '2C' && side(i) === side(o) && i === firstOfSide(i) && c === '2D') return [];
+    if (open === '1N' || open === '2N') {
+      // オープナーのパートナーの最初のビッド（敵が間に入っていてもよい）
+      if (side(i) === side(o) && i === firstOfSide(i) && between(o, i).every((x, j) => side(o + 1 + j) !== side(o) || x === 'P')) {
+        if (open === '1N') { if (c === '2C') return []; if (c === '2D') return ['H']; if (c === '2H') return ['S']; if (c === '2S') return []; }
+        else { if (c === '3C') return []; if (c === '3D') return ['H']; if (c === '3H') return ['S']; }
+      }
+      if (open === '1N' && side(i) !== side(o)) {
+        const ml = firstOfSide(i);
+        if (i === ml && between(o, i).every(x => x === 'P')) {
+          if (c === '2C') return ['H', 'S']; if (c === '2D') return []; if (c === '2N') return ['C', 'D'];
+        } else if (ml >= 0 && i > ml && auction.slice(ml + 1, i).filter((x, j) => side(ml + 1 + j) === side(i)).every(x => x === 'P')) {
+          // マルチランディーへのパートナーの最初の答え
+          const m = auction[ml];
+          if (m === '2C' && c === '2D') return [];
+          if (m === '2D' && ['2H', '2S', '3H', '2N'].includes(c)) return [];
+          if ((m === '2H' || m === '2S') && ['2N', '3C', '3D'].includes(c)) return [];
+        }
+      }
+    }
+    return c[1] === 'N' ? [] : [c[1]];
+  }
   function isOver(auction) {
     const n = auction.length;
     if (n >= 4 && auction.every(c => c === 'P')) return true;
@@ -4198,7 +4241,7 @@
     let compLate = null; // 自分たちのオープンの後、2回目以降に敵が割り込んだ
     const mineSideAt = i => SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S';
     // 敵のスート＝そのスートを最初にビッドしたのが敵のもの
-    const oppSuitsOf = () => { const f = {}; auction.forEach((c, i) => { if (isBid(c) && c[1] !== 'N' && !(c[1] in f)) f[c[1]] = mineSideAt(i) ? 'us' : 'them'; }); return SUITS.filter(s => f[s] === 'them'); };
+    const oppSuitsOf = () => { const f = {}; auction.forEach((c, i) => { for (const t of shownSuits(auction, dealer, i)) if (!(t in f)) f[t] = mineSideAt(i) ? 'us' : 'them'; }); return SUITS.filter(s => f[s] === 'them'); };
     let ntOC = 0; // 1NTオーバーコールの後：1NTオープンの仕組みを、点数を1点ずらして使う
     {
       const oppIdx = auction.findIndex((c, i) => c !== 'P' && (SEATS[(d + i) % 4] === 'E' || SEATS[(d + i) % 4] === 'W'));
@@ -4420,7 +4463,7 @@
           const mineSide = i => SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S';
           // 敵のスート＝そのスートを最初に（自然に）ビッドしたのが敵のもの
           const firstBy = {};
-          auction.forEach((c, i) => { if (isBid(c) && c[1] !== 'N' && !(c[1] in firstBy)) firstBy[c[1]] = mineSide(i) ? 'us' : 'them'; });
+          auction.forEach((c, i) => { for (const t of shownSuits(auction, dealer, i)) if (!(t in firstBy)) firstBy[t] = mineSide(i) ? 'us' : 'them'; });
           const oppSuits = Object.keys(firstBy).filter(s => firstBy[s] === 'them');
           if (pi >= 0 && pi === n - 2 && mineSide(pi) && SEATS[(d + pi) % 4] !== mySeat && isBid(pc) && pc[1] !== 'N' && oppSuits.includes(pc[1])) {
             const okA = c => legalInAuction(c, auction, dealer);
@@ -4482,7 +4525,8 @@
             const cheapOf = s => { for (let lv = 1; lv <= 7; lv++) if (okA(lv + s)) return lv + s; return null; };
             const oursBid = auction.filter((c, i) => isBid(c) && (SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S')).map(c => c[1]);
             let x = null;
-            try { x = BAL.protect(hand, lastBidC[1], okA, cheapOf, oursBid); } catch (e) { x = null; }
+            const oppShown = [...new Set(auction.flatMap((c, i) => (SEATS[(d + i) % 4] === 'E' || SEATS[(d + i) % 4] === 'W') ? shownSuits(auction, dealer, i) : []))];
+            try { x = BAL.protect(hand, lastBidC[1], okA, cheapOf, oursBid, oppShown); } catch (e) { x = null; }
             if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'bal' };
           }
           // パートナーのバランシングのダブル（2の代以下）への応答
@@ -4494,6 +4538,9 @@
               const cheapOf = s => { for (let lv = 1; lv <= 7; lv++) if (okA(lv + s)) return lv + s; return null; };
               // 流れてきたコントラクトへのダブルは9〜11点くらい：ふつうのテイクアウトダブル（12点以上）より2点少ないとして考える
               const hh = evaluate(hand); hh.adj -= 2; hh.hcp -= 2; hh.adjNoLen -= 2;
+              // 敵が人工的なビッドで示したスート（マルチランディーの2♣の♥など）は、自分のスートとして選ばない
+              const oppShown = auction.flatMap((c, i) => (SEATS[(d + i) % 4] === 'E' || SEATS[(d + i) % 4] === 'W') ? shownSuits(auction, dealer, i) : []).filter(t => t !== b[1]);
+              if (oppShown.length) { hh.len = { ...hh.len }; for (const t of oppShown) hh.len[t] = 0; }
               let x = null;
               try { x = TOX.advance(hh, b[1], okA, cheapOf); } catch (e) { x = null; }
               if (x && okA(x.call)) return { call: x.call, why: x.why + '（パートナーのダブルは9〜11点くらいなので2点引いて考える）', source: 'rule', ruleId: 'bal' };
@@ -4504,7 +4551,7 @@
         {
           const n = auction.length, mineSide = i => SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S';
           const firstBy = {};
-          auction.forEach((c, i) => { if (isBid(c) && c[1] !== 'N' && !(c[1] in firstBy)) firstBy[c[1]] = mineSide(i) ? 'us' : 'them'; });
+          auction.forEach((c, i) => { for (const t of shownSuits(auction, dealer, i)) if (!(t in firstBy)) firstBy[t] = mineSide(i) ? 'us' : 'them'; });
           let me = -1; for (let i = n - 4; i >= 0; i -= 4) if (isBid(auction[i])) { me = i; break; }
           const pc = n >= 2 ? auction[n - 2] : null;
           if (me >= 0 && me === n - 4 && auction[me][1] !== 'N' && firstBy[auction[me][1]] === 'them' && isBid(pc) && levelOf(pc) < gameLevel(pc[1])) {
