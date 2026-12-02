@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.2';
+  const ENGINE_VERSION = '0.34.3';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2106,7 +2106,10 @@
       const lb = li >= 0 ? auction[li] : null, lastByOpp = li >= 0 && !mine(li);
       let ol = -1; for (let i = n - 1; i >= 0; i--) if (isBid(auction[i]) && mine(i)) { ol = i; break; }
       const ourLast = ol >= 0 ? auction[ol] : null;
-      const pSuits = [...new Set(auction.filter((c, i) => isBid(c) && c[1] !== 'N' && mine(i) && seatAt(i) !== me).map(c => c[1]))].filter(s => !oppSuits.includes(s));
+      // パートナーのスート：一度パスした後に言った敵のスートはナチュラル（キュービッドではない）なので含める
+      const pSuits = [...new Set(auction.filter((c, i) => isBid(c) && c[1] !== 'N' && mine(i) && seatAt(i) !== me && (!oppSuits.includes(c[1]) || naturalOppSuitBid(auction, i))).map(c => c[1]))];
+      // 自分が言うとき：敵のスートでも、ナチュラルになる（一度パスした手・敵がもう使っていない・3の代まで）なら言える
+      const natOpp = s2 => { const c2 = cheapOf(s2); return c2 && naturalOppSuitBid(auction.concat(c2), auction.length); };
       // パートナーの枚数：パートナーが先にビッドしたスートは4枚、自分のスートのレイズは3枚を最低として数える
       const firstOf = s => auction.findIndex((c, i) => isBid(c) && c[1] === s && mine(i));
       const pLen = s => {
@@ -2183,7 +2186,8 @@
         if (lastByOpp && lb[1] !== 'N' && oppSuits.includes(lb[1]) && okA('X') && !fits.length && h.len[lb[1]] >= 4 && honors(lb[1]) >= 2 && h.stopper(lb[1]) && h.adj >= 10 && tot >= 24)
           return out('X', `${tag}敵の${T(lb[1])}に${h.len[lb[1]]}枚でオナー2枚以上、合わせて24点以上${pts}・フィットもないのでペナルティ・ダブル`);
         // 自分の長いスート（6枚以上）
-        const L = SUITS.filter(s => !oppSuits.includes(s) && h.len[s] >= 6).sort((a, b) => h.len[b] - h.len[a])[0];
+        // 自分が一度パスしていれば、敵のスートでも6枚以上ならナチュラルに言える（強いキュービッドとは取られない）
+        const L = SUITS.filter(s => (!oppSuits.includes(s) || natOpp(s)) && h.len[s] >= 6).sort((a, b) => h.len[b] - h.len[a])[0];
         if (L && h.adj >= 8 && !onlyGame) {
           const c = cheapOf(L);
           if (c && levelOf(c) < gameLevel(L) && levelOf(c) <= h.len[L] - 4 && !(ourLast && ourLast[1] === L && levelOf(ourLast) >= levelOf(c) - 0 && fitLen(L) < 9 && levelOf(c) > 2))
@@ -3682,6 +3686,19 @@
     return { seq, seqSeats, passedSeats };
   }
 
+  // auction[i] を言った席が、敵のビッドが始まった後に一度パスしたか（パスした手は強さが限られる）
+  function passedAfterOpp(auction, i) {
+    for (let j = i - 4; j >= 0; j -= 4) if (auction[j] === 'P' && auction.slice(0, j).some((c, k) => isBid(c) && (i - k) % 2 !== 0)) return true;
+    return false;
+  }
+  // 一度パスした手が、敵がもう使っていない（最後のビッドのスートではない）敵のスートを3の代までで言う＝ナチュラル（6枚以上、そんなに強くない競り合いの手）
+  //   例：1♣-(1♥)-1♠-(P); 1NT-(P)-P-(2♣)、1♦-(P)-1♥-(P); 2♥-(P)-P-X; P-(3♦)
+  function naturalOppSuitBid(auction, i) {
+    const c = auction[i];
+    if (!isBid(c) || c[1] === 'N' || levelOf(c) > 3 || !passedAfterOpp(auction, i)) return false;
+    let last = null; for (let k = i - 1; k >= 0; k--) if (isBid(auction[k]) && (i - k) % 2 !== 0) { last = auction[k]; break; }
+    return !last || last[1] !== c[1];
+  }
   // コール（auction[i]）がナチュラルに示すスート。人工的なビッドを考える：
   //   敵（か自分たち）の1NTオープンの直後のマルチランディー（2♣＝♥と♠、2♦＝どちらかのメジャー、2NT＝♣と♦）とその答え（2♦の問い・パス・オア・コレクト）、
   //   1NT・2NTオープンへのステイマン・トランスファー、2♣オープンと2♦の答え
@@ -4465,7 +4482,7 @@
           const firstBy = {};
           auction.forEach((c, i) => { for (const t of shownSuits(auction, dealer, i)) if (!(t in firstBy)) firstBy[t] = mineSide(i) ? 'us' : 'them'; });
           const oppSuits = Object.keys(firstBy).filter(s => firstBy[s] === 'them');
-          if (pi >= 0 && pi === n - 2 && mineSide(pi) && SEATS[(d + pi) % 4] !== mySeat && isBid(pc) && pc[1] !== 'N' && oppSuits.includes(pc[1])) {
+          if (pi >= 0 && pi === n - 2 && mineSide(pi) && SEATS[(d + pi) % 4] !== mySeat && isBid(pc) && pc[1] !== 'N' && oppSuits.includes(pc[1]) && !naturalOppSuitBid(auction, pi)) {
             const okA = c => legalInAuction(c, auction, dealer);
             const cheapOf = s => { for (let lv = 1; lv <= 7; lv++) if (okA(lv + s)) return lv + s; return null; };
             const hh = evaluate(hand), Y = pc[1];
@@ -4540,7 +4557,8 @@
               const hh = evaluate(hand); hh.adj -= 2; hh.hcp -= 2; hh.adjNoLen -= 2;
               // 敵が人工的なビッドで示したスート（マルチランディーの2♣の♥など）は、自分のスートとして選ばない
               const oppShown = auction.flatMap((c, i) => (SEATS[(d + i) % 4] === 'E' || SEATS[(d + i) % 4] === 'W') ? shownSuits(auction, dealer, i) : []).filter(t => t !== b[1]);
-              if (oppShown.length) { hh.len = { ...hh.len }; for (const t of oppShown) hh.len[t] = 0; }
+              //   ただし一度パスした手は、敵のスートでも6枚以上ならナチュラルに言える（強いキュービッドとは取られない）
+              if (oppShown.length) { hh.len = { ...hh.len }; for (const t of oppShown) { const c2 = cheapOf(t); if (!(hh.len[t] >= 6 && c2 && naturalOppSuitBid(auction.concat(c2), n))) hh.len[t] = 0; } }
               let x = null;
               try { x = TOX.advance(hh, b[1], okA, cheapOf); } catch (e) { x = null; }
               if (x && okA(x.call)) return { call: x.call, why: x.why + '（パートナーのダブルは9〜11点くらいなので2点引いて考える）', source: 'rule', ruleId: 'bal' };
