@@ -224,26 +224,26 @@ const MOVE_SRC=`じしん|じめん|P|100|s
 じゃれつく|フェアリー|P|90|c
 シャドークロー|ゴースト|P|70|c
 かげうち|ゴースト|P|40|cp
-ドレインパンチ|かくとう|P|75|c
+ドレインパンチ|かくとう|P|75|cU
 トリックフラワー|くさ|P|70|K
 とんぼがえり|むし|P|70|c
 ふいうち|あく|P|70|cp
 アイアンヘッド|はがね|P|80|c
 しねんのずつき|エスパー|P|80|c
-バレットパンチ|はがね|P|40|cp
-れいとうパンチ|こおり|P|75|c
-かみなりパンチ|でんき|P|75|c
-ほのおのパンチ|ほのお|P|75|c
-フレアドライブ|ほのお|P|120|c
+バレットパンチ|はがね|P|40|cpU
+れいとうパンチ|こおり|P|75|cU
+かみなりパンチ|でんき|P|75|cU
+ほのおのパンチ|ほのお|P|75|cU
+フレアドライブ|ほのお|P|120|cR
 ドラゴンクロー|ドラゴン|P|80|c
 ニトロチャージ|ほのお|P|50|c
 たきのぼり|みず|P|80|c
-アームハンマー|かくとう|P|100|c
-ドゲザン|あく|P|85|c
+アームハンマー|かくとう|P|100|cU
+ドゲザン|あく|P|85|cZ
 DDラリアット|あく|P|85|c
 ねこだまし|ノーマル|P|40|cp
 グラススライダー|くさ|P|55|cp
-ウッドハンマー|くさ|P|120|c
+ウッドハンマー|くさ|P|120|cR
 10まんばりき|じめん|P|95|c
 インファイト|かくとう|P|120|c
 フェイタルクロー|どく|P|80|c
@@ -256,23 +256,23 @@ DDラリアット|あく|P|85|c
 こうそくスピン|ノーマル|P|50|c
 のしかかり|ノーマル|P|85|c
 ヘビーボンバー|はがね|P|80|c
-ブレイブバード|ひこう|P|120|c
+ブレイブバード|ひこう|P|120|cR
 ボディプレス|かくとう|P|80|cB
-すてみタックル|ノーマル|P|120|c
+すてみタックル|ノーマル|P|120|cR
 ロックブラスト|いわ|P|25|h5
 つららばり|こおり|P|25|h5
 ミサイルばり|むし|P|25|h5
 タネマシンガン|くさ|P|25|h5
-とびひざげり|かくとう|P|130|c
+とびひざげり|かくとう|P|130|cR
 しおづけ|いわ|P|40|
 イカサマ|あく|P|95|cI
-ワイルドボルト|でんき|P|90|c
-ボルテッカー|でんき|P|120|c
+ワイルドボルト|でんき|P|90|cR
+ボルテッカー|でんき|P|120|cR
 ほっぺすりすり|でんき|P|20|c
 ダストシュート|どく|P|120|
-つじぎり|あく|P|70|c
+つじぎり|あく|P|70|cZ
 かわらわり|かくとう|P|75|c
-マッハパンチ|かくとう|P|40|cp
+マッハパンチ|かくとう|P|40|cpU
 けたぐり|かくとう|P|80|c
 じだんだ|じめん|P|75|c
 アイススピナー|こおり|P|80|c
@@ -331,8 +331,27 @@ DDラリアット|あく|P|85|c
 ほうでん|でんき|S|80|s
 ウェザーボール|ノーマル|S|50|E
 ちきゅうなげ|かくとう|F|50|
-ナイトヘッド|ゴースト|F|50|`;
-const STATUS_MOVES='つるぎのまい ステルスロック なまける あくび ふきとばし てっぺき めいそう わるだくみ じこさいせい トリック おにび でんじは どくどく まもる みちづれ ほろびのうた ちょうのまい いかりのこな このゆびとまれ トリックルーム おいかぜ アンコール てだすけ オーロラベール リフレクター ひかりのかべ はねやすめ ちからをすいとる キノコのほうし ねむりごな こうごうせい はらだいこ ねむる すてゼリフ ちょうはつ まきびし ビルドアップ からをやぶる くろいきり トーチカ タマゴうみ ねがいごと りゅうのまい こうそくいどう うそなき コーチング ワイドガード のろい とおぼえ みがわり どくびし ファストガード さいみんじゅつ'.split(' ');
+ナイトヘッド|ゴースト|F|50|
+ウェーブタックル|みず|P|120|cR
+おはかまいり|ゴースト|P|100|
+クイックターン|みず|P|60|c
+きょけんとつげき|ドラゴン|P|120|c
+つららおとし|こおり|P|85|
+かえんボール|ほのお|P|120|
+せいなるつるぎ|かくとう|P|90|cZ
+ダブルパンツァー|でんき|P|120|c
+ひけん・ちえなみ|あく|P|65|Z
+シェルブレード|みず|P|75|cZ
+むねんのつるぎ|ほのお|P|90|cZ
+ポルターガイスト|ゴースト|P|110|
+からげんき|ノーマル|P|70|cG
+アクロバット|ひこう|P|110|c
+フレアソング|ほのお|S|80|V
+マグマストーム|ほのお|S|100|
+ラスターパージ|エスパー|S|95|
+ミストボール|エスパー|S|95|
+サイコショック|エスパー|S|80|Y`;
+const STATUS_MOVES='つるぎのまい ステルスロック なまける あくび ふきとばし てっぺき めいそう わるだくみ じこさいせい トリック おにび でんじは どくどく まもる みちづれ ほろびのうた ちょうのまい いかりのこな このゆびとまれ トリックルーム おいかぜ アンコール てだすけ オーロラベール リフレクター ひかりのかべ はねやすめ ちからをすいとる キノコのほうし ねむりごな こうごうせい はらだいこ ねむる すてゼリフ ちょうはつ まきびし ビルドアップ からをやぶる くろいきり トーチカ タマゴうみ ねがいごと りゅうのまい こうそくいどう うそなき コーチング ワイドガード のろい とおぼえ みがわり どくびし ファストガード さいみんじゅつ つきのひかり さいきのいのり キングシールド ねごと'.split(' ');
 const MOVES={};
 MOVE_SRC.split('\n').forEach(l=>{const [n,t,c,p,f]=l.split('|');MOVES[n]={name:n,type:t,cat:c,pow:+p,f:f||''}});
 STATUS_MOVES.forEach(n=>MOVES[n]={name:n,type:'',cat:'X',pow:0,f:''});
@@ -419,9 +438,34 @@ const MON_SRC=`ガブリアス|ドラゴン/じめん|108 130 95 80 85 102|さ�
 メガバシャーモ|ほのお/かくとう|80 160 80 130 80 100|かそく|physS|フレアドライブ,インファイト,ブレイブバード,まもる,つるぎのまい
 メガヘラクロス|むし/かくとう|80 185 115 40 105 75|スキルリンク|phys|ロックブラスト,ミサイルばり,インファイト,つるぎのまい,じしん
 ブリムオン|エスパー/フェアリー|57 90 95 136 103 29|マジックミラー|trS|マジカルシャイン,ワイドフォース,トリックルーム,マジカルフレイム,サイコキネシス
-ドオー|どく/じめん|130 75 60 45 100 20|ちょすい|pbulk|じしん,どくどく,じこさいせい,くろいきり,まきびし`;
+ドオー|どく/じめん|130 75 60 45 100 20|ちょすい|pbulk|じしん,どくどく,じこさいせい,くろいきり,まきびし
+イダイトウ(オス)|みず/ゴースト|120 112 65 80 75 78|てきおうりょく|phys|ウェーブタックル,おはかまいり,アクアジェット,クイックターン
+セグレイブ|ドラゴン/こおり|115 145 92 75 86 87|ねつこうかん|phys|きょけんとつげき,つららおとし,じしん,りゅうのまい,こおりのつぶて,つららばり
+イエッサン♂|エスパー|60 65 55 105 95 95|サイコメイカー|specS|サイコキネシス,マジカルシャイン,シャドーボール,トリック
+エースバーン|ほのお|80 116 75 65 75 119|リベロ|physS|かえんボール,とびひざげり,とんぼがえり,ふいうち
+バシャーモ|ほのお/かくとう|80 120 70 110 70 80|かそく|physS|フレアドライブ,インファイト,ブレイブバード,つるぎのまい,まもる
+ギルガルド|はがね/ゴースト|60 140 50 140 50 60|バトルスイッチ|mix|シャドーボール,せいなるつるぎ,かげうち,キングシールド,ラスターカノン|60 50 140 50 140 60
+パーモット|でんき/かくとう|70 115 70 70 60 105|てつのこぶし|physS|ダブルパンツァー,ドレインパンチ,マッハパンチ,ほっぺすりすり,さいきのいのり
+ピクシー|フェアリー|95 70 73 95 90 60|マジックガード|mixbulk|ムーンフォース,だいもんじ,めいそう,つきのひかり,ステルスロック
+ムクホーク|ノーマル/ひこう|85 120 70 50 60 100|すてみ|physS|ブレイブバード,すてみタックル,インファイト,とんぼがえり,でんこうせっか
+ヤドキング(ガラル)|どく/エスパー|95 65 80 110 110 30|さいせいりょく|sbulk|ヘドロばくだん,サイコキネシス,だいもんじ,なまける,わるだくみ,トリックルーム
+ラウドボーン|ほのお/ゴースト|104 75 100 110 75 66|てんねん|spec|フレアソング,シャドーボール,だいちのちから,なまける,おにび
+スターミー|みず/エスパー|60 75 85 100 85 115|アナライズ|specS|ハイドロポンプ,サイコキネシス,10まんボルト,れいとうビーム,じこさいせい,こうそくスピン
+ダイケンキ(ヒスイ)|みず/あく|90 108 80 100 65 85|きれあじ|phys|ひけん・ちえなみ,シェルブレード,せいなるつるぎ,ふいうち,つるぎのまい,アクアジェット
+ソウブレイズ|ほのお/ゴースト|75 125 80 60 100 85|もらいび|phys|むねんのつるぎ,ポルターガイスト,かげうち,インファイト,つるぎのまい
+マフォクシー|ほのお/エスパー|75 69 72 114 100 104|マジシャン|specS|だいもんじ,サイコショック,くさむすび,マジカルフレイム,わるだくみ
+ヒードラン|ほのお/はがね|91 90 106 130 106 77|もらいび|spec|マグマストーム,だいちのちから,ラスターカノン,わるだくみ,ステルスロック,どくどく
+ラティオス|ドラゴン/エスパー|80 90 80 130 110 110|ふゆう|specS|りゅうせいぐん,ラスターパージ,10まんボルト,なみのり,めいそう,じこさいせい
+メガラティオス|ドラゴン/エスパー|80 130 100 160 120 110|ふゆう|specS|りゅうせいぐん,ラスターパージ,10まんボルト,なみのり,めいそう,じこさいせい
+ラティアス|ドラゴン/エスパー|80 80 90 110 130 110|ふゆう|specS|ミストボール,りゅうのはどう,めいそう,じこさいせい,10まんボルト
+メガラティアス|ドラゴン/エスパー|80 100 120 140 150 110|ふゆう|specS|ミストボール,りゅうのはどう,めいそう,じこさいせい,10まんボルト
+ヘイラッシャ|みず|150 100 115 65 65 35|てんねん|pbulk|ウェーブタックル,じしん,ボディプレス,ねむる,のろい
+グライオン|じめん/ひこう|75 95 125 45 75 95|ポイズンヒール|pbulk|じしん,がんせきふうじ,はねやすめ,どくどく,まもる,ステルスロック
+ザングース|ノーマル|73 115 60 60 60 90|どくぼうそう|physS|からげんき,インファイト,シャドークロー,でんこうせっか,つるぎのまい`;
 
-const ALIASES={'エターナルフラエッテ':'フラエッテ','フラエッテ(えいえんのはな)':'フラエッテ','メガエターナルフラエッテ':'メガフラエッテ','イエッサン':'イエッサン♀','イエッサン(メス)':'イエッサン♀','イエッサン♀':'イエッサン♀','アローラキュウコン':'キュウコン(アローラ)','キュウコン(アローラのすがた)':'キュウコン(アローラ)','ロトム(ウォッシュ)':'ウォッシュロトム','ロトム(ヒート)':'ヒートロトム','ロトム(フロスト)':'フロストロトム','メガリザードン':'メガリザードンY','リザードンY':'メガリザードンY','リザードンX':'メガリザードンX'};
+/* 使用率表でポケモン名だけ書かれているもの → 実際に出てくる姿（重みを等分） */
+const FORMS={'リザードン':['メガリザードンY','メガリザードンX'],'ルカリオ':['メガルカリオ'],'ボーマンダ':['メガボーマンダ'],'メタグロス':['メガメタグロス'],'ギャラドス':['メガギャラドス','ギャラドス'],'ゲンガー':['メガゲンガー'],'バシャーモ':['メガバシャーモ'],'ラグラージ':['メガラグラージ','ラグラージ'],'バンギラス':['メガバンギラス','バンギラス'],'ハッサム':['メガハッサム','ハッサム'],'カメックス':['メガカメックス'],'フシギバナ':['メガフシギバナ'],'フラエッテ:永遠':['メガフラエッテ'],'エターナルフラエッテ':['メガフラエッテ'],'ラティオス':['メガラティオス','ラティオス'],'ラティアス':['メガラティアス','ラティアス'],'サーナイト':['メガサーナイト'],'クチート':['メガクチート'],'ヘラクロス':['メガヘラクロス']};
+const ALIASES={'イダイトウ':'イダイトウ(オス)','イエッサン(オス)':'イエッサン♂','イエッサン♂':'イエッサン♂','ヤドキング(ガラルのすがた)':'ヤドキング(ガラル)','ガラルヤドキング':'ヤドキング(ガラル)','ダイケンキ(ヒスイのすがた)':'ダイケンキ(ヒスイ)','ヒスイダイケンキ':'ダイケンキ(ヒスイ)','フラエッテ:永遠':'フラエッテ','エターナルフラエッテ':'フラエッテ','フラエッテ(えいえんのはな)':'フラエッテ','メガエターナルフラエッテ':'メガフラエッテ','イエッサン':'イエッサン♀','イエッサン(メス)':'イエッサン♀','イエッサン♀':'イエッサン♀','アローラキュウコン':'キュウコン(アローラ)','キュウコン(アローラのすがた)':'キュウコン(アローラ)','ロトム(ウォッシュ)':'ウォッシュロトム','ロトム(ヒート)':'ヒートロトム','ロトム(フロスト)':'フロストロトム','メガリザードン':'メガリザードンY','リザードンY':'メガリザードンY','リザードンX':'メガリザードンX'};
 
 const PRESETS={
  phys:{label:'物理・いじっぱり（A・S）',sp:{h:2,a:32,s:32},up:'a',down:'c'},
@@ -431,53 +475,70 @@ const PRESETS={
  pbulk:{label:'物理受け・わんぱく（H・B）',sp:{h:32,b:32,a:2},up:'b',down:'c'},
  sbulk:{label:'特殊受け・おだやか（H・D）',sp:{h:32,d:32,c:2},up:'d',down:'a'},
  mixbulk:{label:'両受け（H・B・D）',sp:{h:32,b:17,d:17},up:null,down:null},
+ mix:{label:'両刀（A・C）',sp:{h:2,a:32,c:32},up:null,down:null},
  tr:{label:'トリル物理・ゆうかん（H・A）',sp:{h:32,a:32,b:2},up:'a',down:'s'},
  trS:{label:'トリル特殊・れいせい（H・C）',sp:{h:32,c:32,d:2},up:'c',down:'s'}
 };
-const KNOWN_AB=['ふゆう','どしょく','ちょすい','よびみず','ちくでん','ひらいしん','でんきエンジン','もらいび','そうしょく','マルチスケイル','ばけのかわ','あついしぼう','きよめのしお','いかく','かたやぶり','ちからもち','ヨガパワー','てきおうりょく','フェアリースキン','スカイスキン','テクニシャン','スキルリンク','メガランチャー','へんげんじざい','かたいツメ','グラスメイカー','サイコメイカー','ひでり','あめふらし','すなおこし','ゆきふらし','すいすい','ようりょくそ','すなかき','クリアボディ','せいしんりょく','ミラーアーマー','まけんき','かちき'];
+const KNOWN_AB=['リベロ','すてみ','てつのこぶし','きれあじ','どくぼうそう','ふゆう','どしょく','ちょすい','よびみず','ちくでん','ひらいしん','でんきエンジン','もらいび','そうしょく','マルチスケイル','ばけのかわ','あついしぼう','きよめのしお','いかく','かたやぶり','ちからもち','ヨガパワー','てきおうりょく','フェアリースキン','スカイスキン','テクニシャン','スキルリンク','メガランチャー','へんげんじざい','かたいツメ','グラスメイカー','サイコメイカー','ひでり','あめふらし','すなおこし','ゆきふらし','すいすい','ようりょくそ','すなかき','クリアボディ','せいしんりょく','ミラーアーマー','まけんき','かちき'];
 
 /* ============ 状態 ============ */
 const DEFAULT_USAGE={
- single:`ガブリアス
-アシレーヌ
-カバルドン
-グソクムシャ
-ブリジュラス
-ミミッキュ
-ドドゲザン
-メガメタグロス
-カイリュー
-サーフゴー
-マスカーニャ
-メガリザードンY
-メガラグラージ
-ドラパルト
-ウルガモス
-メガフラエッテ
-アーマーガア
-キョジオーン
-ドヒドイデ
-ハピナス
-ゲッコウガ
-サザンドラ
-ハッサム
-メガギャラドス
-ウォッシュロトム
-マリルリ
-バンギラス
-ドリュウズ
-ニンフィア
-ブラッキー
-エアームド
-キラフロル
-メガルカリオ
-メガゲンガー
-ユキメノコ
-メガボーマンダ
-パルシェン
-メガヘラクロス
-ヒートロトム
-メガリザードンX`,
+ single:`1 ガブリアス
+2 アシレーヌ
+3 カバルドン
+4 グソクムシャ
+5 ブリジュラス
+6 ミミッキュ
+7 ルカリオ
+8 リザードン
+9 ボーマンダ
+10 イダイトウ(オス)
+11 マスカーニャ
+12 サーフゴー
+13 アーマーガア
+14 カイリュー
+15 セグレイブ
+16 メタグロス
+17 ゴリランダー
+18 ギャラドス
+19 イエッサン(オス)
+20 キラフロル
+21 ブラッキー
+22 エースバーン
+23 ウォッシュロトム
+24 バシャーモ
+25 ゲッコウガ
+26 ヒートロトム
+27 ゲンガー
+28 ライチュウ
+29 ドドゲザン
+30 ウルガモス
+31 オオニューラ
+32 キュウコン(アローラ)
+33 ラグラージ
+34 バンギラス
+35 ギルガルド
+36 サザンドラ
+37 パーモット
+38 ドヒドイデ
+39 ピクシー
+40 ムクホーク
+41 フラエッテ:永遠
+42 ヤドキング(ガラル)
+43 ラウドボーン
+44 ハッサム
+45 スターミー
+46 ダイケンキ(ヒスイ)
+47 カメックス
+48 フシギバナ
+49 ソウブレイズ
+50 マフォクシー
++ヒードラン
++ラティオス
++ラティアス
++ヘイラッシャ
++グライオン
++ザングース`,
  double:`オオニューラ
 ゴリランダー
 ガブリアス
@@ -520,20 +581,21 @@ const SAMPLE={
 const emptySlot=()=>({name:'',ab:'',preset:'',moves:['','','','']});
 let S={format:'single',teams:{single:[],double:[]},usage:{...DEFAULT_USAGE},custom:[],allPool:false,tab:'rec',open:null,sampleShown:true};
 const STORE='pokechamp-lab-v1';
-try{const raw=localStorage.getItem(STORE);if(raw){const o=JSON.parse(raw);S={...S,...o,tab:'rec',open:null}}}catch(e){}
+const USAGE_VER=2;
+try{const raw=localStorage.getItem(STORE);if(raw){const o=JSON.parse(raw);if(o.usageVer!==USAGE_VER&&o.usage)o.usage.single=DEFAULT_USAGE.single;S={...S,...o,tab:'rec',open:null}}}catch(e){}
 for(const f of ['single','double']){
   if(!Array.isArray(S.teams[f])||S.teams[f].length!==6){
     const base=(S.sampleShown?SAMPLE[f]:[]).map(x=>({...emptySlot(),...x,moves:[...x.moves]}));
     while(base.length<6)base.push(emptySlot());S.teams[f]=base;
   }
 }
-function save(){try{localStorage.setItem(STORE,JSON.stringify({format:S.format,teams:S.teams,usage:S.usage,custom:S.custom,allPool:S.allPool,sampleShown:false}))}catch(e){}}
+function save(){try{localStorage.setItem(STORE,JSON.stringify({format:S.format,teams:S.teams,usage:S.usage,usageVer:USAGE_VER,custom:S.custom,allPool:S.allPool,sampleShown:false}))}catch(e){}}
 
 /* ============ ロスター ============ */
 let MONS={},MON_LIST=[];
 function parseMonLine(l,custom){
-  const [name,types,st,ab,role,mv]=l.split('|');
-  return {name:name.trim(),types:types.split('/').map(s=>s.trim()).filter(Boolean),base:st.trim().split(/\s+/).map(Number),ab:(ab||'').trim(),role:(role||'phys').trim(),moves:(mv||'').split(',').map(s=>s.trim()).filter(Boolean),custom:!!custom};
+  const [name,types,st,ab,role,mv,defSt]=l.split('|');
+  return {defBase:defSt?defSt.trim().split(/\s+/).map(Number):null,name:name.trim(),types:types.split('/').map(s=>s.trim()).filter(Boolean),base:st.trim().split(/\s+/).map(Number),ab:(ab||'').trim(),role:(role||'phys').trim(),moves:(mv||'').split(',').map(s=>s.trim()).filter(Boolean),custom:!!custom};
 }
 function buildRoster(){
   MONS={};MON_LIST=[];
@@ -563,7 +625,7 @@ function calcStats(base,key){
   return o;
 }
 function defaultPreset(m){
-  if(['pbulk','sbulk','mixbulk','tr','trS','physS','specS'].includes(m.role))return m.role;
+  if(['pbulk','sbulk','mixbulk','mix','tr','trS','physS','specS'].includes(m.role))return m.role;
   if(m.role==='phys')return m.base[5]>=95?'physS':'phys';
   if(m.role==='spec')return m.base[5]>=95?'specS':'spec';
   return 'phys';
@@ -571,7 +633,9 @@ function defaultPreset(m){
 function makeEnt(mon,ab,preset,moveNames){
   const pk=PRESETS[preset]?preset:defaultPreset(mon);
   const moves=(moveNames&&moveNames.filter(Boolean).length?moveNames:mon.moves.slice(0,4)).map(n=>MOVES[norm(n)]).filter(Boolean);
-  return {mon,name:mon.name,types:mon.types,ab:ab||mon.ab,preset:pk,st:calcStats(mon.base,pk),moves,mega:isMega(mon)};
+  const st=calcStats(mon.base,pk);
+  if(mon.defBase){const d=calcStats(mon.defBase,pk);st.b=d.b;st.d=d.d}
+  return {mon,name:mon.name,types:mon.types,ab:ab||mon.ab,preset:pk,st,moves,mega:isMega(mon)};
 }
 const IMMUNE={ふゆう:'じめん',どしょく:'じめん',ちょすい:'みず',よびみず:'みず',ちくでん:'でんき',ひらいしん:'でんき',でんきエンジン:'でんき',もらいび:'ほのお',そうしょく:'くさ'};
 const WEATHER_AB={ひでり:'sun',あめふらし:'rain',すなおこし:'sand',ゆきふらし:'snow'};
@@ -596,6 +660,10 @@ function hit(att,def,mv,ctx,w){
   if(mv.cat==='F'){const p=50/def.st.hp*100;return {min:p,max:p,avg:p,mv,type,eff,fixed:true}}
   const hits=mv.f.includes('h5')?(att.ab==='スキルリンク'?5:3):mv.f.includes('h2')?2:1;
   if(att.ab==='テクニシャン'&&pow<=60)pow*=1.5;
+  if(att.ab==='すてみ'&&mv.f.includes('R'))pow*=1.2;
+  if(att.ab==='てつのこぶし'&&mv.f.includes('U'))pow*=1.2;
+  if(att.ab==='きれあじ'&&mv.f.includes('Z'))pow*=1.5;
+  if(att.ab==='どくぼうそう'&&mv.f.includes('G'))pow*=2;
   if(att.ab==='かたいツメ'&&mv.f.includes('c'))pow*=1.3;
   if(att.ab==='メガランチャー'&&mv.f.includes('L'))pow*=1.5;
   if(att.ab==='グラスメイカー'&&type==='くさ')pow*=1.3;
@@ -606,19 +674,20 @@ function hit(att,def,mv,ctx,w){
   if(mv.cat==='P'){
     A=mv.f.includes('I')?def.st.a:mv.f.includes('B')?att.st.b:att.st.a;
     if(!mv.f.includes('I')&&!mv.f.includes('B')&&(att.ab==='ちからもち'||att.ab==='ヨガパワー'))A*=2;
+    if(att.ab==='どくぼうそう')A*=1.5;
     if(def.ab==='いかく'&&!mv.f.includes('I')){
       if(att.ab==='まけんき')A*=1.5;else if(!['クリアボディ','せいしんりょく','ミラーアーマー','かちき'].includes(att.ab))A*=2/3;
     }
     D=def.st.b;if(w==='snow'&&def.types.includes('こおり'))D*=1.5;
   }else{
-    A=att.st.c;D=def.st.d;if(w==='sand'&&def.types.includes('いわ'))D*=1.5;
+    A=att.st.c;D=mv.f.includes('Y')?def.st.b:def.st.d;if(w==='sand'&&def.types.includes('いわ')&&!mv.f.includes('Y'))D*=1.5;
   }
   const base=Math.floor(Math.floor(22*pow*A/D)/50)+2;
   if(ctx.doubles&&spread)mods*=0.75;
   if(w==='sun'){if(type==='ほのお')mods*=1.5;if(type==='みず')mods*=0.5}
   if(w==='rain'){if(type==='みず')mods*=1.5;if(type==='ほのお')mods*=0.5}
   if(mv.f.includes('K'))mods*=1.5;
-  if(att.types.includes(type)||att.ab==='へんげんじざい')mods*=att.ab==='てきおうりょく'?2:1.5;
+  if(att.types.includes(type)||att.ab==='へんげんじざい'||att.ab==='リベロ')mods*=att.ab==='てきおうりょく'?2:1.5;
   mods*=eff;
   if(!breaker){
     if(def.ab==='マルチスケイル')mods*=0.5;
@@ -662,25 +731,39 @@ const weightOf=r=>1/(1+(r-1)*0.08);
 function teamEnts(){
   return S.teams[S.format].map((sl,i)=>{const m=findMon(sl.name);return m?{...makeEnt(m,sl.ab,sl.preset,sl.moves),slot:i}:null}).filter(Boolean);
 }
+const PLUS_RANK=20; // 「＋」を付けた相手は20位相当の重み
+function formsOf(name){
+  const n=norm(name),key=FORMS[n]?n:(ALIASES[n]&&FORMS[ALIASES[n]]?ALIASES[n]:null);
+  let list=key?FORMS[key].map(x=>MONS[x]).filter(Boolean):[];
+  if(!list.length){const m=findMon(n);if(m)list=[m]}
+  // 自分で登録したメガシンカがあれば加える
+  if(list.length){const sp=speciesOf(list[0]);MON_LIST.forEach(m=>{if(m.custom&&isMega(m)&&speciesOf(m)===sp&&!list.includes(m))list.push(m)})}
+  return list;
+}
 function usageList(){
-  const out=[],seen=new Set(),bad=[];
+  const out=[],seen=new Set(),bad=[];let rank=0;
   (S.usage[S.format]||'').split('\n').forEach(line=>{
-    let s=line.normalize('NFKC').replace(/^[\s\d.．、)）位:：\-#]+/,'').replace(/[\s\t]+[\d.]+%?.*$/,'').trim();
-    if(!s)return;const m=findMon(s)||findMon(s.split(/[\s,]/)[0]);
-    if(!m){bad.push(s);return}
-    if(seen.has(m.name))return;seen.add(m.name);out.push(m);
+    let raw=line.normalize('NFKC').trim();if(!raw)return;
+    const plus=/^\+/.test(raw);
+    let s=raw.replace(/^\+/,'').replace(/^[\s\d.．、)）位:：\-#]+/,'').replace(/[\s\t]+[\d.]+%?.*$/,'').trim();
+    if(!s)return;let forms=formsOf(s);if(!forms.length)forms=formsOf(s.split(/[\s,]/)[0]);
+    if(!forms.length){bad.push(s);return}
+    if(!plus){rank++;if(rank>50)return}
+    const key=s;if(seen.has(key))return;seen.add(key);
+    const r=plus?PLUS_RANK:rank;
+    forms.forEach(m=>out.push({m,rank:plus?'新':rank,w:weightOf(r)/forms.length,split:forms.length>1,src:s}));
   });
-  return {list:out.slice(0,50),bad};
+  return {list:out,bad};
 }
 function analyze(){
   const ctx={doubles:S.format==='double'};
   const team=teamEnts();
   const {list,bad}=usageList();
-  const threats=list.map((m,i)=>{
-    const T=makeEnt(m,m.ab,defaultPreset(m),m.moves);
+  const threats=list.map(u=>{
+    const m=u.m,T=makeEnt(m,m.ab,defaultPreset(m),m.moves);
     const rows=team.map(M=>({M,...matchup(M,T,ctx)}));
     const cover=combine(rows.map(r=>r.score));
-    return {T,rank:i+1,w:weightOf(i+1),rows,cover};
+    return {T,rank:u.rank,w:u.w,split:u.split,src:u.src,rows,cover};
   });
   const tw=threats.reduce((a,t)=>a+t.w,0)||1;
   const rate=threats.reduce((a,t)=>a+t.w*t.cover,0)/tw;
@@ -693,7 +776,7 @@ function weakPenalty(ents){
 function candidatePool(A,outSlot){
   const teamSpecies=new Set(A.team.map(e=>speciesOf(e.mon)));
   const hasMega=A.team.some(e=>e.mega&&e.slot!==outSlot);
-  const base=S.allPool?MON_LIST:A.threats.map(t=>t.T.mon);
+  const base=S.allPool?MON_LIST:[...new Set(A.threats.map(t=>t.T.mon))];
   return base.filter(m=>!teamSpecies.has(speciesOf(m))&&!(hasMega&&isMega(m)));
 }
 function scoreCandidate(A,cand,excludeSlot){
@@ -815,7 +898,7 @@ function recCard(r,out){
 }
 function renderThreats(A){
   if(!A.team.length)return `<div class="empty">ポケモンを入れると、使用率上位それぞれに対して誰が勝てるかを表示します。</div>`;
-  const sorted=[...A.threats].sort((a,b)=>(a.cover-b.cover)||(a.rank-b.rank));
+  const rk=r=>r==='新'?PLUS_RANK+.5:r;const sorted=[...A.threats].sort((a,b)=>(a.cover-b.cover)||(rk(a.rank)-rk(b.rank)));
   return `<p class="hint" style="margin:0 0 10px">対応度が低い順。行を開くと、メンバーごとに与えるダメージ・受けるダメージ・素早さの比較が見られます（相手は標準的な型を想定）。</p><div class="threats">`+sorted.map(t=>{
     const [c,l]=stClass(t.cover);const best=[...t.rows].sort((a,b)=>b.score-a.score)[0];
     const sub=best&&best.score>0?`${esc(best.M.name)}：${best.label}`:`勝てるメンバーがいません`;
@@ -825,7 +908,7 @@ function renderThreats(A){
 }
 function threatDetail(t){
   const T=t.T;const setup=T.moves.filter(m=>SETUP.has(m.name)).map(m=>m.name);
-  return `<div class="detail"><p class="hint" style="margin:0 0 6px">想定：${esc(PRESETS[T.preset].label)}／特性 ${esc(T.ab)}／実数値 S${T.st.s}／技 ${esc(T.moves.map(m=>m.name).join('・'))}${setup.length?`<br><b style="color:var(--warn)">積み技（${esc(setup.join('・'))}）があるので、1回積まれると下の数字より厳しくなります。</b>`:''}</p>
+  return `<div class="detail"><p class="hint" style="margin:0 0 6px">${t.split?`使用率表の「${esc(t.src)}」を、この姿とほかの姿で等分しています。<br>`:''}${t.rank==='新'?'今シーズン追加の注目枠（20位相当の重み）。<br>':''}想定：${esc(PRESETS[T.preset].label)}／特性 ${esc(T.ab)}／実数値 S${T.st.s}／技 ${esc(T.moves.map(m=>m.name).join('・'))}${setup.length?`<br><b style="color:var(--warn)">積み技（${esc(setup.join('・'))}）があるので、1回積まれると下の数字より厳しくなります。</b>`:''}</p>
   <table class="mtx"><thead><tr><th>メンバー</th><th>与えるダメージ</th><th>受けるダメージ</th><th>素早さ</th><th>判定</th></tr></thead><tbody>`+
   t.rows.map(r=>`<tr><td>${esc(r.M.name)}</td><td>${r.mb?esc(r.mb.mv.name)+' ':''}<span class="num">${rng(r.mb)}</span>${bar(r.mHit,'var(--good)')}</td><td>${r.tb?esc(r.tb.mv.name)+' ':''}<span class="num">${rng(r.tb)}</span>${bar(r.tHit,'var(--bad)')}</td><td class="num">${r.sM} ${r.faster?'＞':r.sM===r.sT?'＝':'＜'} ${r.sT}</td><td><span class="st ${r.score>=1?'s3':r.score>=0.6?'s2':r.score>0?'s1':'s0'}">${r.label}</span></td></tr>`).join('')+`</tbody></table>${t.rows[0]&&t.rows[0].w?`<p class="hint">天候（特性による）を考慮しています。</p>`:''}</div>`;
 }
@@ -867,7 +950,7 @@ function renderBalance(A){
   // 素早さ
   const maxS=Math.max(...T.map(e=>e.st.s),150);
   const speed=[...T].sort((a,b)=>b.st.s-a.st.s).map(e=>`<div><span>${esc(e.name)} <span class="hint">${esc(PRESETS[e.preset].label)}</span><span class="ln" style="display:block;margin-top:2px"><i style="width:${e.st.s/maxS*100}%"></i></span></span><span class="num" style="text-align:right">${e.st.s}</span></div>`).join('');
-  const fast=A.threats.slice(0,15).map(t=>t.T).sort((a,b)=>b.st.s-a.st.s).slice(0,6).map(e=>`${esc(e.name)} ${e.st.s}`).join('、');
+  const fast=A.threats.slice(0,18).map(t=>t.T).sort((a,b)=>b.st.s-a.st.s).slice(0,6).map(e=>`${esc(e.name)} ${e.st.s}`).join('、');
   return `<div class="sec"><h3>気になる点</h3><ul class="notes">${notes.map(n=>`<li class="${n.c}">${esc(n.t)}</li>`).join('')}</ul></div>
    <div class="sec"><h3>受けるときのタイプ相性</h3><div class="tbl-wrap"><table class="dt"><thead><tr><th></th>${T.map(e=>`<th>${esc(e.name)}</th>`).join('')}<th class="cnt">弱点</th><th>耐性</th></tr></thead><tbody>${rows}</tbody></table></div></div>
    <div class="sec"><h3>攻撃の内訳</h3><p style="margin:0">物理寄り <b class="num">${phys}</b> 体 ・ 特殊寄り <b class="num">${spec}</b> 体${have.size?`<br><span class="hint">補助：${[...have].join('・')}</span>`:''}</p></div>
@@ -881,8 +964,8 @@ function renderData(A){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="usage-apply">この順位で分析</button><button class="btn" id="usage-reset">初期値に戻す</button></div>
     ${A.bad.length?`<p class="hint" style="color:var(--bad)">読み取れなかった名前：${esc(A.bad.join('、'))}（右のフォームで追加すると使えます）</p>`:''}
    </div>
-   <div><p style="margin:0 0 8px;font-size:13px">1行に1体、使用率の高い順に並べます。攻略サイトの使用率ランキングをそのまま貼り付けても、先頭の順位の数字や末尾の％は無視して読み取ります。上位50体まで使います。</p>
-    <p class="hint" style="margin:0 0 8px">初期値は2026年11月下旬に各攻略サイトで公開されていた集計の上位を参考にしています。上位5〜9位ほど以降は推定なので、最新シーズンの順位に貼り替えると精度が上がります。</p>
+   <div><p style="margin:0 0 8px;font-size:13px">1行に1体、使用率の高い順に並べます。攻略サイトの使用率ランキングをそのまま貼り付けても、先頭の順位の数字や末尾の％は無視して読み取ります。上位50体まで使います。行の先頭に「＋」を付けると、順位がなくても20位相当の重みで対策相手に入れます（新しく解禁されたポケモン向け）。「リザードン」のようにメガシンカの有無が分からない名前は、メガと通常の姿に重みを等分します。</p>
+    <p class="hint" style="margin:0 0 8px">シングルの初期値はバトルデータベースの使用率1〜50位と、今シーズン追加のヒードラン・ラティオス・ラティアス・ヘイラッシャ・グライオン・ザングースです。ダブルの初期値は上位9体ほど以降が推定なので、最新の順位に貼り替えてください。</p>
     <details class="assume"><summary>計算の前提</summary>
      <ul style="padding-left:18px;margin:6px 0">
       <li>レベル50、個体値最大。能力ポイントは1つの能力に最大32（合計66）で、型ごとに振り分けを決めています。</li>
