@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.35.0';
+  const ENGINE_VERSION = '0.35.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -3295,11 +3295,12 @@
     const show = U.filter(x => h.stopper(x) && !p.stop.includes(x) && !c.self.stop.includes(x)).map(x => cheapest(x, s)).filter(x => x && rankOf(x) < rankOf('3N')).sort((a, b) => rankOf(a) - rankOf(b))[0];
     if (show) return { call: show, why: `${JA_SUIT[show[1]]}にストッパーがあるので${callText(show)}（ストッパーショーイング）` };
     const holes = U.filter(x => !stopped(x)), hole = holes[0];
-    // パートナーはストッパーを下から示す：パートナーが示したスートより下のスートは「ない」。上のスートはまだ持っているかもしれない
-    const pShows = s.slice(k + 1).filter((x, i) => (s.length - (k + 1 + i)) % 2 === 1);
-    const denied = y => pShows.some(x => RANK(x[1]) > RANK(y));
-    if (holes.length === 1 && pShows.length && !denied(hole) && h.len[hole] >= 2 && legal('3N', s))
-      return { call: '3N', why: `${JA_SUIT[hole]}は自分は止まっていないが、パートナーはストッパーを下から示していて${JA_SUIT[hole]}を持っている可能性があるので3NT` };
+    // 3NTは基本的に全部止まっているときだけ。例外：パートナーが3NTより下で示せなかったスート（♦のレイズの後の♣など）だけが
+    //   分からないときは、仕方なく3NT（パートナーの直前のコールの時点で、そのスートの3の代がもう使えなかった）
+    const pLast = s.length - 1, before = s[pLast - 1];
+    const unshowable = y => before && isBid(before) && rankOf(before) >= rankOf('3' + y);
+    if (holes.length === 1 && unshowable(hole) && h.len[hole] >= 2 && legal('3N', s))
+      return { call: '3N', why: `${JA_SUIT[hole]}は自分は止まっていないが、パートナーは${JA_SUIT[hole]}のストッパーを3NTより下で示せなかった（持っている可能性がある）ので、仕方なく3NT` };
     // 止まっていないスートが自分のショートなら無駄な点がない：点が足りていれば4mでスラムトライ
     if (hole && h.len[hole] <= 1 && tot >= 25 && fitN >= 9 && legal('4' + m, s)) return { call: '4' + m, why: `${JA_SUIT[hole]}は2人とも止まっていないが、自分はシングルトン以下で無駄な点がないので4${SYM[m]}（スラムトライ）` };
     return { call: '5' + m, why: `${hole ? JA_SUIT[hole] + 'が2人とも止まっていない' : '3NTを選べない'}ので5${SYM[m]}` };
