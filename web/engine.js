@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.5';
+  const ENGINE_VERSION = '0.34.6';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -3371,6 +3371,7 @@
     if (!isBid(call)) return null;
     if (weak) {
       if (call === '2N' || call === cheapest(b.A, before) || (call === cheapest(b.B, before) && levelOf(call) <= 3)) return { shows: { hcp: [16, 17.99] } };
+      if (reachedGame([call])) return { shows: { hcp: [18, 21.99] } }; // 3NT・4M＝ゲームで止める（フォーシングでない）
       return { shows: { hcp: [18, 21.99] }, force: 'GF' };
     }
     if (r === b.highRelay) {
@@ -3815,6 +3816,13 @@
         if (unbid.length === 1) return { shows: {}, force: 0, rule: null };
       }
     }
+    // GFでルールにない4m（3NTより上）でのマイナーのレイズ・リビッド：切り札の合意とスラムトライ（汎用判断の4m）
+    if (ctx.gf && (call === '4C' || call === '4D') && !seqBefore.includes('3N')) {
+      const s = call[1], mine = ctx.self, pard = ctx.partner;
+      const bidBy = par => seqBefore.some((x, i) => (seqBefore.length - i) % 2 === par && isBid(x) && x[1] === s);
+      if (pard[s][0] >= 4 || bidBy(1) || bidBy(0))
+        return { shows: { [s]: [pard[s][0] >= 4 || bidBy(1) ? 3 : Math.max(6, mine[s][0]), 13], agree: s, interest: true }, force: 'GF', rule: null };
+    }
     if (isBid(call) && call[1] !== 'N') {
       const s = call[1];
       const mine = ctx.self, pard = ctx.partner;
@@ -4053,6 +4061,14 @@
   // ------------------------------------------------------------------
   // 汎用判断（ルール表にない流れ）
   // ------------------------------------------------------------------
+  // マイナーで5mを積極的に選べる尖った形：自分の5-5・6-4以上、10枚以上のフィット、パートナーが示したショート・2スーター
+  const UNSTOP_MAX = 1;
+  function shapelyFit(h, p, fit) {
+    const ls = SUITS.map(x => h.len[x]).sort((a, b) => b - a);
+    const ps = SUITS.map(x => p[x][0]).sort((a, b) => b - a);
+    // 自分のシングルトン・ボイドも尖った形に数える
+    return ls[0] + ls[1] >= 10 || fit.tot >= 10 || SUITS.some(x => p[x][1] <= 1) || ps[0] + ps[1] >= 10 || ls[3] <= 1;
+  }
   function fallback(h, seq, ctx) {
     const p = ctx.partner, self = ctx.self;
     // オープンしたパートナーの下限が11.5なら上限は14点と考える（強ければオープナーが招待する）
@@ -4142,11 +4158,15 @@
       if (reachedGame(seq) && !mustBid) return { call: 'P', why: 'すでにゲームに到達しているのでパス（' + notes.join('、') + '）' };
       let r = null;
       if (major) r = pick(['4' + fit.s], 'メジャーのフィットがありゲームの点数があるので4メジャー');
+      // マイナーのフィット：5mはふつう「3NTを超えてスラムトライをして、強さやコントロールが足りないと分かったとき」に仕方なくプレイするコントラクト。
+      //   スラムの可能性があればまず4mでスラムトライ（だめならパートナーが5mで止める）
+      if (!r && fit && !major && ctx.gf && slamPossible(h, ctx) && motivation(h, fit.s, ctx) >= 1 && (!h.balanced || totMin >= 31) && legal('4' + fit.s, seq) && !seq.includes('3N'))
+        r = pick(['4' + fit.s], `マイナーのフィットがありスラムの可能性があるので、3NTを超えて4${SYM[fit.s]}でスラムトライ（強さやコントロールが足りなければ5${SYM[fit.s]}で止まる）`);
       if (!r && (stoppersOk || !fit)) r = pick(['3N'], 'ゲームの点数があるので3NT');
-      // マイナーのフィットでもスラムがなく形が普通（シングルトン・ボイドなし）なら、止まっていないスートが1つまでは3NT
-      if (!r && fit && !major && totMax < 33 && Math.min(...SUITS.map(x => h.len[x])) >= 2 && SUITS.every(x => p[x][1] >= 2) &&
-          SUITS.filter(x => !(h.stopper(x) || p[x][0] >= 4 || h.len[x] >= 4 || p.stop.includes(x))).length <= 1)
-        r = pick(['3N'], 'マイナーのフィットはあるが、スラムがなく形も普通なので5マイナーより3NT');
+      //   積極的に5mを選ぶのは尖った形（5-5・6-4・10枚以上のフィット・パートナーのショート）のときだけ。それ以外は基本3NT
+      if (!r && fit && !major && !shapelyFit(h, p, fit) && (p.bal ||
+          SUITS.filter(x => !(h.stopper(x) || p[x][0] >= 4 || h.len[x] >= 4 || p.stop.includes(x))).length <= UNSTOP_MAX))
+        r = pick(['3N'], 'マイナーのフィットはあるが、5-5・6-4・10枚フィットやシングルトンのような尖った形ではないので5マイナーより3NT');
       if (!r && fit) r = pick(['5' + fit.s], 'マイナーのフィットがありゲームの点数があるので5マイナー');
       if (!r) r = pick(['3N', '4H', '4S', '5C', '5D'], 'ゲームを目指す');
       if (r) return r;
