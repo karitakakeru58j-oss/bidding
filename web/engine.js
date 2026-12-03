@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.3';
+  const ENGINE_VERSION = '0.34.4';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -814,7 +814,7 @@
       // スプリンター（ダブルジャンプシフト・ジャンプキュービッド）
       if (shortS && ((maj && h.len[X] >= 4 && (d => d >= 12.5 && d < 16)(h.dp(X, 5))) || (!maj && h.len[X] >= 6 && h.dp(X, 4) >= 16))) {
         const c = spl(shortS);
-        if (c && levelOf(c) <= 4 && rankOf(c) < rankOf(gameCall(X)) && (r = R(c, `${T(X)}に${maj ? '4' : '6'}枚以上のサポートがあり、${T(shortS)}が${h.len[shortS] ? 'シングルトン' : 'ボイド'}なので${shortS === Y ? 'ジャンプキュービッド' : 'ダブルジャンプシフト'}の${callText(c)}（スプリンター）`))) return r;
+        if (c && levelOf(c) <= 4 && rankOf(c) < rankOf(gameCall(X)) && !(shortS !== Y && levelOf(c) >= gameLevel(shortS)) && (r = R(c, `${T(X)}に${maj ? '4' : '6'}枚以上のサポートがあり、${T(shortS)}が${h.len[shortS] ? 'シングルトン' : 'ボイド'}なので${shortS === Y ? 'ジャンプキュービッド' : 'ダブルジャンプシフト'}の${callText(c)}（スプリンター）`))) return r;
       }
       // 競り合いでのゲームのビッドは、それをプレイしたいという意味（1♣-(3♥)-4♠＝♠7枚以上くらいで4♠をプレイしたい）
       {
@@ -2316,7 +2316,7 @@
         const nt = v >= 15 ? '3N' : v >= 13 ? '2N' : (ok('1N') ? '1N' : '2N');
         if ((r = B(nt, `インビテーション以上で、パートナーのメジャーにフィットせずストッパーもないが、${callText(nt)}（${fmt(v)}点）`))) return r;
       }
-      if (v >= 12 && cue && (r = B(cue, `インビテーション以上の強さだが、パートナーのマイナーにフィットせず${T(O)}のストッパーもないのでキュービッド（${callText(cue)}）`))) return r;
+      if (v >= 12 && cue && levelOf(cue) <= 3 && (r = B(cue, `インビテーション以上の強さだが、パートナーのマイナーにフィットせず${T(O)}のストッパーもないのでキュービッド（${callText(cue)}）`))) return r;
       return P('4番手として、ビッドできる形・強さがないのでパス');
     }
     return { pick };
@@ -3733,6 +3733,18 @@
         }
       }
     }
+    // 一番安い代（auction[i] より前で）
+    const cheapLv = (st, k) => { const lb2 = [...auction.slice(0, k)].reverse().find(x => isBid(x)); for (let lv = 1; lv <= 7; lv++) if (!lb2 || rankOf(lv + st) > rankOf(lb2)) return lv; return 8; };
+    // 敵の1の代のオープン-(自分たちのオーバーコールZ)-敵の応答-アドバンサーの3Zより下のジャンプしたニュースート＝Zのサポート（4枚以上・8〜10点）
+    if (i === o + 3 && /^1[CDHS]$/.test(open) && side(o + 1) !== side(o) && side(i) === side(o + 1) && isBid(auction[o + 1]) && auction[o + 1][1] !== 'N'
+      && levelOf(auction[o + 1]) <= 2 && auction[o + 2] !== 'P' && c[1] !== 'N') {
+      const Z = auction[o + 1][1];
+      const oppS = [open[1], isBid(auction[o + 2]) ? auction[o + 2][1] : null];
+      if (isMaj(Z) && c[1] !== Z && !oppS.includes(c[1]) && levelOf(c) === cheapLv(c[1], i) + 1 && rankOf(c) < rankOf('3' + Z)) return [Z];
+    }
+    // 自分たちの1の代のオープン-(敵のオーバーコール)-レスポンダーのダブルジャンプのニュースート＝オープナーのスートへのサポートとそのスートのショート（スプリンター）
+    if (i === o + 2 && /^1[CDHS]$/.test(open) && side(i) === side(o) && isBid(auction[o + 1]) && auction[o + 1][1] !== 'N' && c[1] !== 'N'
+      && c[1] !== open[1] && c[1] !== auction[o + 1][1] && levelOf(c) === cheapLv(c[1], i) + 2 && rankOf(c) < rankOf(gameCall(open[1])) && levelOf(c) < gameLevel(c[1])) return [open[1]];
     return c[1] === 'N' ? [] : [c[1]];
   }
   function isOver(auction) {
@@ -4146,8 +4158,16 @@
     if (!mustBid && lb && lb[1] !== 'N' && seq.length >= 3) {
       const pSuits = seq.filter((c, i) => (seq.length - 1 - i) % 2 === 0 && isBid(c) && c[1] !== 'N').map(c => c[1]);
       const first = pSuits[0];
-      if (first && first !== lb[1] && h.len[first] > h.len[lb[1]] && levelOf(cheapest(first, seq)) === levelOf(lb))
-        return { call: cheapest(first, seq), why: `ゲームの可能性が低い。パートナーの1つ目のスートの${JA_SUIT[first]}の方が長いので戻す（プリファレンス）（${notes.join('、')}）` };
+      // パートナーは1つ目のスートを2つ目以上の枚数持っている（先に言ったので）。同じ枚数なら1つ目に戻す方がフィットが長い
+      const back = first && cheapest(first, seq), lbS = lb[1], mine2 = h.len[lbS];
+      if (first && first !== lbS && back && mine2 <= 3) {
+        const same = levelOf(back) === levelOf(lb);
+        if (same && h.len[first] >= 2 && h.len[first] >= mine2)
+          return { call: back, why: `ゲームの可能性が低い。パートナーは1つ目の${JA_SUIT[first]}を${JA_SUIT[lbS]}以上の枚数持っているので、${h.len[first] > mine2 ? '長い方の' : '同じ枚数でも'}${JA_SUIT[first]}に戻す（プリファレンス）（${notes.join('、')}）` };
+        // 1の代の3つ目のスート（1♣-1♥-1♠など）の後：1つ目のマイナーに3枚以上で2つ目より長ければ2の代で戻す
+        if (!same && levelOf(lb) === 1 && levelOf(back) === 2 && !isMaj(first) && h.len[first] >= 3 && h.len[first] > mine2)
+          return { call: back, why: `ゲームの可能性が低い。パートナーの${JA_SUIT[lbS]}は${mine2}枚だけで、1つ目の${JA_SUIT[first]}（3つ目のスートを言ったアンバランスハンドなので長い）に${h.len[first]}枚あるので${callText(back)}に戻す（${notes.join('、')}）` };
+      }
     }
     if (!mustBid) return { call: 'P', why: 'ゲームの可能性が低いのでパス（' + notes.join('、') + '）' };
     // フォーシングなので何か言う：一番安く自然なビッド
@@ -4475,7 +4495,9 @@
         // パートナーのキュービッド（敵のスートのビッド）はフォーシング：パスしない
         {
           const n = auction.length;
-          let pi = -1; for (let i = n - 1; i >= 0; i--) if (auction[i] !== 'P') { pi = i; break; }
+          // パートナーの直前のビッド（その後に敵がパスかダブルしていてもよい）
+          let pi = -1; if (n >= 2 && isBid(auction[n - 2]) && (auction[n - 1] === 'P' || auction[n - 1] === 'X')) pi = n - 2;
+          else { for (let i = n - 1; i >= 0; i--) if (auction[i] !== 'P') { pi = i; break; } }
           const pc = pi >= 0 ? auction[pi] : null;
           const mineSide = i => SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S';
           // 敵のスート＝そのスートを最初に（自然に）ビッドしたのが敵のもの
@@ -4550,7 +4572,7 @@
           if (n >= 2 && auction[n - 1] === 'P' && auction[n - 2] === 'X' && (SEATS[(d + n - 2) % 4] === 'N' || SEATS[(d + n - 2) % 4] === 'S')) {
             let bi = -1; for (let i = n - 3; i >= 0; i--) if (isBid(auction[i])) { bi = i; break; }
             const b = bi >= 0 ? auction[bi] : null;
-            if (b && b[1] !== 'N' && levelOf(b) <= 2 && (SEATS[(d + bi) % 4] === 'E' || SEATS[(d + bi) % 4] === 'W')) {
+            if (b && b[1] !== 'N' && levelOf(b) <= 2 && (SEATS[(d + bi) % 4] === 'E' || SEATS[(d + bi) % 4] === 'W') && shownSuits(auction, dealer, bi).includes(b[1])) {
               const okA = c => legalInAuction(c, auction, dealer);
               const cheapOf = s => { for (let lv = 1; lv <= 7; lv++) if (okA(lv + s)) return lv + s; return null; };
               // 流れてきたコントラクトへのダブルは9〜11点くらい：ふつうのテイクアウトダブル（12点以上）より2点少ないとして考える
@@ -4604,6 +4626,26 @@
             if (x && x.call !== 'P' && okA(x.call)) return { call: x.call, why: '遅れて入る：' + x.why, source: 'rule', ruleId: 'fourth' };
           }
           return { call: 'P', why: '敵がオープンした後の、2回目以降の競り合い（まだ決めていないところ）：パス', source: 'rule', ruleId: 'competitive' };
+        }
+      }
+    }
+    // 競り合いの中で、パートナーの人工的なフィットのビッド（アドバンサーのフィットを示すジャンプ・スプリンター）に、自分のスートで答える
+    {
+      const n = auction.length, pi = n - 2, pc = pi >= 0 ? auction[pi] : null;
+      const oppBid = auction.some((c, i) => isBid(c) && (n - i) % 2 === 1);
+      if (oppBid && pc && isBid(pc) && pc[1] !== 'N') {
+        const sh = shownSuits(auction, dealer, pi);
+        const Z = sh.length === 1 && sh[0] !== pc[1] ? sh[0] : null;
+        const mineZ = Z && auction.some((c, i) => (n - i) % 4 === 0 && isBid(c) && c[1] === Z);
+        if (mineZ) {
+          const okA = c => legalInAuction(c, auction, dealer);
+          const g = gameCall(Z), three = '3' + Z;
+          const splinter = levelOf(pc) >= 4;
+          let x = null;
+          if (splinter) x = okA(g) ? { call: g, why: `パートナーの${callText(pc)}は${JA_SUIT[Z]}のサポートと${JA_SUIT[pc[1]]}のショート（スプリンター）なので${callText(g)}` } : null;
+          else if (h.adj >= 14 && okA(g)) x = { call: g, why: `パートナーの${callText(pc)}は${JA_SUIT[Z]}の4枚以上のサポート（8〜10点）。強いオーバーコールなので${callText(g)}` };
+          else if (okA(three)) x = { call: three, why: `パートナーの${callText(pc)}は${JA_SUIT[Z]}の4枚以上のサポート（8〜10点）なので${callText(three)}（${JA_SUIT[pc[1]]}ではない）` };
+          if (x) return { call: x.call, why: x.why, source: 'rule', ruleId: 'fitjump' };
         }
       }
     }
