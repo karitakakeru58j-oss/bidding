@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.6';
+  const ENGINE_VERSION = '0.35.0';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2875,13 +2875,50 @@
   R('1M 2X', '2M', () => true, (b) => ({ [b.M]: [5, 13] }), 'ほかに適当なビッドがないのでメジャーをリビッド');
 
   // ===== 1マイナーオープン後 =====
-  // ダブルジャンプシフト（4441 / 5440 のショート、マイナー4枚以上のサポート、12〜15点）
-  const splinter = (m, short) => (h) => (h.pattern === '4441' || h.pattern === '5440') && h.len[m] >= 4 && h.len[short] <= 1 && between(h.hcp, 12, 15);
-  for (const [open, short, call] of [['1C', 'D', '3D'], ['1C', 'H', '3H'], ['1C', 'S', '3S'], ['1D', 'H', '3H'], ['1D', 'S', '3S'], ['1D', 'C', '4C']]) {
-    const m = open[1];
-    R(open, call, splinter(m, short), { [m]: [4, 5], [short]: [0, 1], hcp: [12, 15.99], agree: m, ctrl: [short] },
-      `${JA_SUIT[m]}4枚以上のサポートがあり、${JA_SUIT[short]}がシングルトン以下の4441/5440形なのでダブルジャンプシフト（ショートを示す）`, 'GF');
+  // ダブルジャンプシフト（スプリンター）：1D-3C（ナチュラルの招待）を除く1mへの3の代のジャンプシフト。
+  //   4441のショート（マイナー4枚）を示し、ショート以外に12点以上。4枚メジャーがあっても1Mより優先
+  //   （1♦-4♣は♣のショートの4441/5440。従来どおりスラムの仕組みで続ける）
+  //   競り合いの中では以前のまま（4441/5440・12〜15点、マイナーの合意）
+  const splinter = (m, short) => (h, c) => c.contested
+    ? (h.pattern === '4441' || h.pattern === '5440') && h.len[m] >= 4 && h.len[short] <= 1 && between(h.hcp, 12, 15)
+    : h.pattern === '4441' && h.len[m] === 4 && h.len[short] === 1 && h.hcp - h.sHcp[short] >= 12;
+  for (const [open, short, call] of [['1C', 'D', '3D'], ['1C', 'H', '3H'], ['1C', 'S', '3S'], ['1D', 'H', '3H'], ['1D', 'S', '3S']]) {
+    const m = open[1], others = SUITS.filter(x => x !== short);
+    R(open, call, splinter(m, short), () => CONTESTED ? { [m]: [4, 5], [short]: [0, 1], hcp: [12, 15.99], agree: m, ctrl: [short] } : { ...Object.fromEntries(others.map(x => [x, [4, 4]])), [short]: [0, 1], hcp: [12, 37] },
+      `4441で${JA_SUIT[short]}がシングルトン、ショート以外に12点以上なのでダブルジャンプシフト（スプリンター：${JA_SUIT[short]}のショートを示す）`, 'GF');
   }
+  R('1D', '4C', (h) => (h.pattern === '4441' || h.pattern === '5440') && h.len.D >= 4 && h.len.C <= 1 && between(h.hcp, 12, 15),
+    { D: [4, 5], C: [0, 1], hcp: [12, 15.99], agree: 'D', ctrl: ['C'] }, 'ダイヤ4枚以上のサポートがあり、クラブがシングルトン以下の4441/5440形なので4♣（スプリンター）', 'GF');
+  // 1m-3X（スプリンター）の後のオープナー
+  //   スラムに役立つ点（ショート以外）が13点未満で、ショートに4点以上 → 3NT
+  //   それ以外はトランプを決める：4枚メジャー → 3M（ゲームより下で言えれば。スラムに興味あり）／4M、マイナー4枚以上 → 4m（スラムに興味あり）／5m
+  //   フィットがない（4枚のスートがない）：ショートにJ以上があれば3NT、なければ内容の良い方のメジャーで4M（4-3）
+  RD(seq => seq.length === 2 && /^1[CD]$/.test(seq[0]) && /^3[DHS]$/.test(seq[1]) && !(seq[0] === '1D' && seq[1] === '3C') && seq[1][1] !== seq[0][1] ? { m: seq[0][1], X: seq[1][1] } : null, (h, c) => {
+    if (c.contested) return null;
+    const { m, X } = c.b, s = c.seq;
+    const shortPts = h.sHcp[X], useful = h.adj - shortPts;
+    if (useful < 13 && shortPts >= 4) return { call: '3N', why: `スラムに役立つ点（${JA_SUIT[X]}以外）が13点未満で、パートナーのショートの${JA_SUIT[X]}に${shortPts}点あるので3NT` };
+    const M = ['S', 'H'].find(x => x !== X && h.len[x] >= 4);
+    if (M) {
+      const ch = cheapest(M, s);
+      if (useful >= 13 && rankOf(ch) < rankOf('4' + M)) return { call: ch, why: `${JA_SUIT[M]}4枚でフィット。スラムに役立つ点が13点以上あるので${callText(ch)}（切り札を決めてスラムに興味あり）` };
+      return { call: '4' + M, why: `${JA_SUIT[M]}4枚でフィット。${useful >= 13 ? 'ゲームより下で切り札を決められないので' : 'スラムに役立つ点が13点未満なので'}4${SYM[M]}` };
+    }
+    const mm = [m, m === 'C' ? 'D' : 'C'].find(x => x !== X && h.len[x] >= 4);
+    if (mm) {
+      if (useful >= 13) return { call: '4' + mm, why: `${JA_SUIT[mm]}4枚以上でフィット。スラムに役立つ点が13点以上あるので4${SYM[mm]}（切り札を決めてスラムに興味あり）` };
+      return { call: '5' + mm, why: `${JA_SUIT[mm]}4枚以上でフィット。スラムに役立つ点が13点未満で、${JA_SUIT[X]}に点がない（3点以下）ので5${SYM[mm]}` };
+    }
+    if (shortPts >= 1) return { call: '3N', why: `4枚のフィットがなく、パートナーのショートの${JA_SUIT[X]}にJ以上があるので3NT` };
+    const Ms = ['S', 'H'].filter(x => x !== X).sort((a, b) => h.sHcp[b] - h.sHcp[a] || h.len[b] - h.len[a]);
+    return { call: '4' + Ms[0], why: `4枚のフィットがなく、パートナーのショートの${JA_SUIT[X]}にも点がないので、内容の良い方の${JA_SUIT[Ms[0]]}で4${SYM[Ms[0]]}（4-3のフィット）` };
+  }, (call, b) => {
+    if (!isBid(call) || CONTESTED) return null;
+    if (call === '3N') return { shows: { stop: [b.X] } };
+    if (levelOf(call) === 3 && isMaj(call[1])) return { shows: { [call[1]]: [4, 13], agree: call[1], interest: true }, force: 'GF' };
+    if (levelOf(call) === 4 && !isMaj(call[1])) return { shows: { [call[1]]: [4, 13], agree: call[1], interest: true }, force: 'GF' };
+    return { shows: { [call[1]]: [levelOf(call) === 4 ? 3 : 4, 13] } };
+  });
   const bidMajorFirst = h => h.len.H >= 4 || h.len.S >= 4;
   // 4点を超えたら応答。ただし6点未満でA・Kが1枚もない（コントロール0）なら4Mのチャンスが薄いのでパス
   // 1のレベルのスートの応答：点数＋形（ボイド+3、シングルトン+1、4枚を超える1枚ごとに+1）が6以上。
@@ -3156,13 +3193,126 @@
   R('1m 2S', '3m', () => true, null, 'パートナーは7〜9点のサポート。3マイナーで止める');
   R('1m 2H 3m', 'P', () => true, null, 'オープナーが最低点なのでパス');
   R('1m 2S 3m', 'P', () => true, null, 'オープナーが止めたのでパス');
-  // インバーテッド・レイズ後のオープナー
+  // ===== インバーテッド・マイナーレイズ（1m-2m、GF）の後 =====
+  // オープナー（優先順）：3X＝スプリンター（4枚メジャーがあれば15点以上のときだけ。1♦-2♦-3♣もスプリンター）
+  //   → 2M＝4枚メジャー → 3m＝5枚以上（ショートなし） → 2NT＝バランス（1♣のときはNT向き：4333か両メジャーにストッパー） → 2♦（1♣のみ）＝ほかに言うことがない
+  const invSeq = seq => /^1[CD]$/.test(seq[0]) && seq[1] === '2' + seq[0][1] ? seq[0][1] : null;
+  RD(seq => seq.length === 2 && invSeq(seq) ? { m: seq[0][1] } : null, (h, c) => {
+    if (c.contested) return null;
+    const { m } = c.b;
+    const has4M = h.len.H >= 4 || h.len.S >= 4;
+    const short = SUITS.filter(x => x !== m && h.len[x] <= 1).sort((a, b) => h.len[a] - h.len[b])[0];
+    if (short && (!has4M || h.hcp >= 15))
+      return { call: '3' + short, why: `${JA_SUIT[short]}が${h.len[short] ? 'シングルトン' : 'ボイド'}なので3${SYM[short]}（スプリンター。${has4M ? '15点以上なので4枚メジャーより優先' : '3マイナーより優先'}）` };
+    if (h.len.H >= 4) return { call: '2H', why: 'ハート4枚なので2♥' };
+    if (h.len.S >= 4) return { call: '2S', why: 'スペード4枚なので2♠' };
+    if (h.len[m] >= 5) return { call: '3' + m, why: `${JA_SUIT[m]}5枚以上でショートがないので3${SYM[m]}（2NTより優先）` };
+    if (m === 'D' || h.pattern === '4333' || (h.stopper('H') && h.stopper('S'))) return { call: '2N', why: m === 'C' ? 'NT向きのバランスハンド（4333か両メジャーにストッパー）なので2NT' : 'バランスハンドなので2NT' };
+    return { call: '2D', why: 'ほかに言うことがない（NT向きではないバランスハンド）ので2♦' };
+  }, (call, b) => {
+    const m = b.m;
+    if (!isBid(call) || CONTESTED) return null;
+    if (levelOf(call) === 3 && call[1] !== m && call[1] !== 'N') return { shows: { [call[1]]: [0, 1], agree: m, ctrl: [call[1]] }, force: 'GF' };
+    if (call === '2H') return { shows: { H: [4, 13] } };
+    if (call === '2S') return { shows: { S: [4, 13], H: [0, 3] } };
+    if (call === '3' + m) return { shows: { [m]: [5, 13], H: [2, 3], S: [2, 3], ...(m === 'C' ? { D: [2, 13] } : { C: [2, 13] }) } };
+    if (call === '2N') return { shows: { bal: true, H: [2, 3], S: [2, 3], C: [2, 13], D: [2, 13], hcp: [11.5, 21] } };
+    if (call === '2D' && m === 'C') return { shows: { H: [0, 3], S: [0, 3] } };
+    return null;
+  });
+  // 競り合いの中（インバーテッドを使わない）では、以前のステージ・ビッドのまま
   R('1m 2m', '2N', h => h.balanced && h.hcp < 15, { hcp: [11, 14], bal: true }, 'バランスハンドの最低点なので2NT');
   R('1m 2m', '3N', h => h.balanced && h.hcp >= 18, { hcp: [18, 19], bal: true }, 'バランスハンド18〜19点なので3NT');
   R('1m 2m', '2H', h => h.len.H >= 4 || (h.stopper('H') && !h.stopper('S')), { H: [3, 13] }, 'ハートにストッパー（または4枚）があるので2♥（ステージ・ビッド）');
   R('1m 2m', '2S', h => h.len.S >= 4 || h.stopper('S'), { S: [3, 13] }, 'スペードにストッパー（または4枚）があるので2♠（ステージ・ビッド）');
   R('1C 2C', '2D', h => h.len.D >= 4 || h.stopper('D'), { D: [3, 13] }, 'ダイヤにストッパー（または4枚）があるので2♦（ステージ・ビッド）');
   R('1m 2m', '3m', () => true, null, 'ほかに示すものがないので3マイナー');
+  // 2M（4枚）・2♦（1♣のみ、言うことがない）に対するレスポンダー：
+  //   2♠（2♥のときだけ）＝4枚 → 3X＝スプリンター（マイナー5枚以上） → 3NT＝15〜17（アンビッドが止まっている）
+  //   → 2NT＝アンビッドの2スートの両方にストッパー（マイナー4枚、5枚ならスラムへのやる気が低い。5mに興味がない） → 3m＝それ以外（5mに興味がある）
+  RD(seq => seq.length === 3 && invSeq(seq) && ['2D', '2H', '2S'].includes(seq[2]) && !(seq[0] === '1D' && seq[2] === '2D') ? { m: seq[0][1], M: seq[2][1] } : null, (h, c) => {
+    if (c.contested) return null;
+    const { m, M } = c.b, s = c.seq;
+    const U2 = SUITS.filter(x => x !== m && x !== M && (M !== 'D' || x !== 'D'));
+    const need = M === 'D' ? ['H', 'S'] : U2;
+    if (M === 'H' && h.len.S >= 4) return { call: '2S', why: 'スペード4枚なので2♠' };
+    const short = SUITS.filter(x => x !== m && x !== M && h.len[x] <= 1).sort((a, b) => h.len[a] - h.len[b])[0];
+    if (short && h.len[m] >= 5 && legal('3' + short, s)) return { call: '3' + short, why: `${JA_SUIT[m]}5枚以上で${JA_SUIT[short]}が${h.len[short] ? 'シングルトン' : 'ボイド'}なので3${SYM[short]}（スプリンター）` };
+    const allStop = SUITS.filter(x => x !== m).every(x => h.stopper(x) || (x === M && M !== 'D'));
+    if (allStop && between(h.hcp, 15, 17)) return { call: '3N', why: `アンビッドのスートが止まっていて15〜17点なので3NT` };
+    if (need.every(x => h.stopper(x)) && (h.len[m] === 4 || (h.len[m] === 5 && h.hcp < 16)) && legal('2N', s))
+      return { call: '2N', why: `${need.map(x => JA_SUIT[x]).join('・')}の両方にストッパーがあり、5${SYM[m]}に興味がない手なので2NT` };
+    return { call: '3' + m, why: `${need.every(x => h.stopper(x)) ? `${JA_SUIT[m]}5枚以上` : 'ストッパーが薄い'}ので3${SYM[m]}（5${SYM[m]}に興味がある）` };
+  }, (call, b) => {
+    const { m, M } = b;
+    if (!isBid(call) || CONTESTED) return null;
+    const need = M === 'D' ? ['H', 'S'] : SUITS.filter(x => x !== m && x !== M);
+    if (call === '2S' && M === 'H') return { shows: { S: [4, 13] } };
+    if (levelOf(call) === 3 && call[1] !== m && call[1] !== 'N') return { shows: { [m]: [5, 13], [call[1]]: [0, 1], agree: m, ctrl: [call[1]] }, force: 'GF' };
+    if (call === '3N') return { shows: { hcp: [15, 17.99], stop: SUITS.filter(x => x !== m) } };
+    if (call === '2N') return { shows: { stop: need } };
+    if (call === '3' + m) return { shows: { [m]: [4, 13] } };
+    return null;
+  });
+  // 2NT・3mの後（オープナー／レスポンダーとも）：3Xはストッパーショーイング（下から）。全部止まっていれば3NT。
+  //   2人とも止まっていないスートがあれば5m（2人とも点が十分なら4mでスラムトライ）。2NTに対する3mはスラムに興味あり。
+  //   2NT・3mと言う手はショートがほとんどないので、合わせて28点以上が確実ならスラムを目指す
+  function invStopSeq(seq) {
+    const m = invSeq(seq);
+    if (!m || seq.length < 3) return null;
+    let k = -1;
+    if (seq[2] === '2N' || seq[2] === '3' + m) k = 2;
+    else if (['2D', '2H', '2S'].includes(seq[2]) && (seq[3] === '2N' || seq[3] === '3' + m)) k = 3;
+    if (k < 0 || seq.length <= k) return null;
+    if (seq[k] === '2N' && seq[k + 1] === '3' + m) return null; // 2NTに3m＝スラムに興味あり（スラムの仕組みで続ける）
+    for (let i = k + 1; i < seq.length; i++) if (!(isBid(seq[i]) && levelOf(seq[i]) === 3 && seq[i][1] !== m && seq[i][1] !== 'N')) return null;
+    return { m, k, base: seq[k], baseBy: (seq.length - k) % 2 }; // baseBy：0＝自分、1＝パートナー
+  }
+  RD(invStopSeq, (h, c) => {
+    if (c.contested) return null;
+    const { m, k } = c.b, s = c.seq, p = c.partner;
+    const U = SUITS.filter(x => x !== m);
+    const lb = lastBid(s);
+    const stopped = x => h.stopper(x) || p.stop.includes(x);
+    const tot = h.adj + p.hcp[0];
+    const noShort = SUITS.every(x => h.len[x] >= 2);
+    const fitN = h.len[m] + p[m][0];
+    // スラム：合わせて30点近く（自分＋パートナーの下限で30点以上）が確実で、8枚以上のフィット
+    if (tot >= 30 && noShort && fitN >= 8) {
+      if (lb === '2N' && legal('3' + m, s)) return { call: '3' + m, why: `合わせて${fmt(tot)}点以上が確実でスラムの可能性があるので、2NTに3${SYM[m]}（スラムに興味あり）` };
+      if (legal('4' + m, s)) return { call: '4' + m, why: `合わせて${fmt(tot)}点以上が確実でスラムの可能性があるので4${SYM[m]}（スラムトライ）` };
+    }
+    if (U.every(stopped) && legal('3N', s)) return { call: '3N', why: `${U.filter(x => !h.stopper(x)).length ? 'パートナーのストッパーと合わせて' : ''}全部のスートが止まっているので3NT` };
+    // ボイドがあり9枚以上のフィット（5-5など）：NTには向かないのでマイナーで（点が足りていれば4mでスラムトライ）
+    const voidS = SUITS.find(x => h.len[x] === 0);
+    if (voidS && fitN >= 9) {
+      if (tot >= 25 && legal('4' + m, s)) return { call: '4' + m, why: `${JA_SUIT[voidS]}がボイドで${JA_SUIT[m]}は合わせて${fitN}枚以上。NTには向かず、点も足りているので4${SYM[m]}（スラムトライ）` };
+      if (legal('5' + m, s)) return { call: '5' + m, why: `${JA_SUIT[voidS]}がボイドで${JA_SUIT[m]}は合わせて${fitN}枚以上。NTには向かないので5${SYM[m]}` };
+    }
+    // 点数が少なめで形でゲームに行きたい手（7枚以上、6枚とシングルトン以下）はすぐ5m
+    if (lb === '2N' && (h.len[m] >= 7 || (h.len[m] >= 6 && SUITS.some(x => h.len[x] <= 1))) && h.hcp < 16)
+      return { call: '5' + m, why: `点数は多くなく、${JA_SUIT[m]}${h.len[m]}枚の形でゲームに行きたい手なので5${SYM[m]}` };
+    const show = U.filter(x => h.stopper(x) && !p.stop.includes(x) && !c.self.stop.includes(x)).map(x => cheapest(x, s)).filter(x => x && rankOf(x) < rankOf('3N')).sort((a, b) => rankOf(a) - rankOf(b))[0];
+    if (show) return { call: show, why: `${JA_SUIT[show[1]]}にストッパーがあるので${callText(show)}（ストッパーショーイング）` };
+    const holes = U.filter(x => !stopped(x)), hole = holes[0];
+    // パートナーはストッパーを下から示す：パートナーが示したスートより下のスートは「ない」。上のスートはまだ持っているかもしれない
+    const pShows = s.slice(k + 1).filter((x, i) => (s.length - (k + 1 + i)) % 2 === 1);
+    const denied = y => pShows.some(x => RANK(x[1]) > RANK(y));
+    if (holes.length === 1 && pShows.length && !denied(hole) && h.len[hole] >= 2 && legal('3N', s))
+      return { call: '3N', why: `${JA_SUIT[hole]}は自分は止まっていないが、パートナーはストッパーを下から示していて${JA_SUIT[hole]}を持っている可能性があるので3NT` };
+    // 止まっていないスートが自分のショートなら無駄な点がない：点が足りていれば4mでスラムトライ
+    if (hole && h.len[hole] <= 1 && tot >= 25 && fitN >= 9 && legal('4' + m, s)) return { call: '4' + m, why: `${JA_SUIT[hole]}は2人とも止まっていないが、自分はシングルトン以下で無駄な点がないので4${SYM[m]}（スラムトライ）` };
+    return { call: '5' + m, why: `${hole ? JA_SUIT[hole] + 'が2人とも止まっていない' : '3NTを選べない'}ので5${SYM[m]}` };
+  }, (call, b, before) => {
+    if (!isBid(call) || CONTESTED) return null;
+    const m = b.m;
+    if (levelOf(call) === 3 && call[1] !== m && call[1] !== 'N') return { shows: { stop: [call[1]] } };
+    if (call === '3' + m && before[before.length - 1] === '2N') return { shows: { agree: m, interest: true }, force: 'GF' };
+    if (call === '4' + m) return { shows: { agree: m, interest: true }, force: 'GF' };
+    if (call === '3N') return { shows: {} };
+    if (call === '5' + m) return { shows: {} };
+    return null;
+  });
   // ダブルジャンプシフト後のオープナーは、スラムの仕組み（slamDecide）で決める
 
   // ===== 3つ目のスートとフォース・スート（4th suit forcing） =====
@@ -4066,8 +4216,8 @@
   function shapelyFit(h, p, fit) {
     const ls = SUITS.map(x => h.len[x]).sort((a, b) => b - a);
     const ps = SUITS.map(x => p[x][0]).sort((a, b) => b - a);
-    // 自分のシングルトン・ボイドも尖った形に数える
-    return ls[0] + ls[1] >= 10 || fit.tot >= 10 || SUITS.some(x => p[x][1] <= 1) || ps[0] + ps[1] >= 10 || ls[3] <= 1;
+    // 自分のシングルトンだけでは尖った形にしない（ストッパーさえあれば3NTの方が良いことが多い）
+    return ls[0] + ls[1] >= 10 || fit.tot >= 10 || SUITS.some(x => p[x][1] <= 1) || ps[0] + ps[1] >= 10;
   }
   function fallback(h, seq, ctx) {
     const p = ctx.partner, self = ctx.self;
@@ -4166,7 +4316,7 @@
       //   積極的に5mを選ぶのは尖った形（5-5・6-4・10枚以上のフィット・パートナーのショート）のときだけ。それ以外は基本3NT
       if (!r && fit && !major && !shapelyFit(h, p, fit) && (p.bal ||
           SUITS.filter(x => !(h.stopper(x) || p[x][0] >= 4 || h.len[x] >= 4 || p.stop.includes(x))).length <= UNSTOP_MAX))
-        r = pick(['3N'], 'マイナーのフィットはあるが、5-5・6-4・10枚フィットやシングルトンのような尖った形ではないので5マイナーより3NT');
+        r = pick(['3N'], 'マイナーのフィットはあるが、5-5・6-4・10枚フィットのような尖った形ではないので5マイナーより3NT');
       if (!r && fit) r = pick(['5' + fit.s], 'マイナーのフィットがありゲームの点数があるので5マイナー');
       if (!r) r = pick(['3N', '4H', '4S', '5C', '5D'], 'ゲームを目指す');
       if (r) return r;
@@ -4295,6 +4445,7 @@
   }
 
   let COMP_OPP = null; // buildContext中の解釈で使う（敵のオーバーコール）
+  let CONTESTED = false; // buildContext中の解釈で使う（敵がパス以外のコールをした）
   function chooseCall(hand, auction, dealer, examples) {
     const h = evaluate(hand);
     const { seq, seqSeats, passedSeats } = analyze(auction, dealer);
@@ -4684,10 +4835,12 @@
     const respSeat = seqSeats.length ? (seqSeats[0] === 'N' ? 'S' : 'N') : null;
     const respPassed = !!respSeat && passedSeats.includes(respSeat);
     COMP_OPP = compOpp;
+    CONTESTED = auction.some((c, i) => c !== 'P' && !mineSideAt(i));
     let ctx;
-    try { ctx = buildContext(seq, respPassed); } finally { COMP_OPP = null; }
+    try { ctx = buildContext(seq, respPassed); } finally { COMP_OPP = null; CONTESTED = false; }
     ctx.pos = seq.length ? null : auction.length;   // オープンの何番手か（0〜3）
     ctx.respPassed = respPassed;
+    ctx.contested = auction.some((c, i) => c !== 'P' && !mineSideAt(i)); // 敵がパス以外のコールをした（インバーテッドなどの仕組みは使わない）
     ctx.iPassed = passedSeats.includes(mySeat);
 
     // ルール表による判断（1NT後の仕組み・スラム・ルール表・汎用判断・3回目以降の見直し）
