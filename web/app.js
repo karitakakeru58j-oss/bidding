@@ -9,7 +9,11 @@
     const note = document.getElementById('store-note');
     if (!note) return;
     note.hidden = false; note.className = 'notice warn';
-    note.textContent = `${where}でエラーが起きました：${e && e.message || e}。この文面をClaudeに伝えてください。`;
+    // どこで起きたか（ファイル名：行：列）と、そのときの場面・オークションも出す（原因を探すため）
+    const at = e && e.stack ? (String(e.stack).split('\n').slice(1, 4).map(l => (l.match(/([\w.-]+\.js):(\d+):(\d+)/) || [])[0]).filter(Boolean).join(' ← ')) : '';
+    let ctx = '';
+    try { ctx = ` 場面=${document.getElementById('filter').value}` + (typeof quiz !== 'undefined' && quiz ? ` 問題=${quiz.dealer}:${quiz.auction.join(' ')}` : ''); } catch (_) { /* 場面が取れなくてもよい */ }
+    note.textContent = `${where}でエラーが起きました：${e && e.message || e}${at ? `（${at}）` : ''}${ctx} v${window.BridgeEngine ? window.BridgeEngine.ENGINE_VERSION : ''}。この文面をClaudeに伝えてください。`;
   }
   window.addEventListener('error', ev => showFatal('ページ', ev.error || ev.message));
   window.addEventListener('unhandledrejection', ev => showFatal('ページ', ev.reason));
