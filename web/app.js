@@ -224,7 +224,60 @@
     }
     return null;
   }
+  // 敵が最後までパスだけのオークションか
+  const quietAuction = (auction, dealer) => { const d = E.SEATS.indexOf(dealer); return auction.every((c, i) => c === 'P' || ['N', 'S'].includes(E.SEATS[(d + i) % 4])); };
+  // 自分たちの流れ（seq）の条件に合う場面を出題する。pre：配りの段階のふるい（速くするため）、pick：出題する場面を選ぶ
+  function makeSeqQuiz(pre, pick, tries = 30000) {
+    for (let t = 0; t < tries; t++) {
+      let hands = E.deal();
+      let dealer = E.SEATS[Math.floor(Math.random() * 4)];
+      if (pre) { const d0 = pre(hands); if (!d0) continue; if (d0 !== true) dealer = d0; }
+      const { auction, steps } = E.autoAuction(hands, dealer, null, 40, { full4: true });
+      if (!quietAuction(auction, dealer)) continue;
+      const pts = steps.filter(st => (st.seat === 'N' || st.seat === 'S') && pick(E.analyze(auction.slice(0, st.index), dealer).seq, st, auction, dealer));
+      if (!pts.length) continue;
+      const pt = pts[Math.floor(Math.random() * pts.length)];
+      if (pt.seat === 'N') { const h2 = {}; for (const k of E.SEATS) h2[ROT[k]] = hands[k]; hands = h2; dealer = ROT[dealer]; }
+      return { hands, dealer, auction: auction.slice(0, pt.index), vul: 'None' };
+    }
+    return null;
+  }
+  const isInv = seq => /^1[CD]$/.test(seq[0]) && seq[1] === '2' + seq[0][1];
+  const isMinorSpl = seq => /^1[CD]$/.test(seq[0]) && /^3[DHS]$/.test(seq[1] || '') && seq[1][1] !== seq[0][1];
+  // インバーテッド（1m-2m）の後：オープナーのリビッドから、ゲームが決まるまで（ゲームの後のパスは少なめ）
+  function makeInvQuiz() {
+    return makeSeqQuiz(null, (seq, st) => seq.length >= 2 && isInv(seq) && !(st.call === 'P' && Math.random() < 0.8));
+  }
+  // 1m-3X（4441のスプリンター）の後：オープナーの答えが中心
+  function makeMinorSplQuiz() {
+    return makeSeqQuiz(hands => {
+      for (const [o, r] of [['N', 'S'], ['S', 'N']]) {
+        const ev = E.evaluate(hands[r]), eo = E.evaluate(hands[o]);
+        if (ev.len.S !== 0 && [ev.len.S, ev.len.H, ev.len.D, ev.len.C].sort().join('') === '1444' && ev.rawHcp >= 12 && eo.rawHcp >= 11 && Math.max(eo.len.H, eo.len.S) <= 4)
+          return o; // オープナーをディーラーにする
+      }
+      return null;
+    }, (seq, st) => seq.length >= 2 && isMinorSpl(seq) && !(st.call === 'P' && Math.random() < 0.8), 60000);
+  }
+  // マイナーのフィット（8枚以上、メジャーの8枚フィットなし、合わせて24点以上）で、ゲーム（3NT・5m）や4mを決める場面と、その1つ前
+  function makeMinorFitQuiz() {
+    return makeSeqQuiz(hands => {
+      const n = E.evaluate(hands.N), so = E.evaluate(hands.S);
+      if (n.rawHcp + so.rawHcp < 24) return null;
+      if (n.len.H + so.len.H >= 8 || n.len.S + so.len.S >= 8) return null;
+      return (n.len.C + so.len.C >= 8 || n.len.D + so.len.D >= 8) ? true : null;
+    }, (seq, st, auction, dealer) => {
+      if (!seq.length || st.call === 'P') return false;
+      const { seq: after } = E.analyze(auction.slice(0, st.index + 1), dealer);
+      const g = after.findIndex(c => ['3N', '4C', '4D', '5C', '5D'].includes(c));
+      if (g < 0) return false;
+      return after.length - 1 === g || after.length - 1 === g - 1; // ゲームなどを決めるコールと、その1つ前のコール
+    });
+  }
   function makeQuiz(filter) {
+    if (filter === 'inv') return makeInvQuiz();
+    if (filter === 'mspl') return makeMinorSplQuiz();
+    if (filter === 'mfit') return makeMinorFitQuiz();
     if (filter === 'vsweak') return makeRuleQuiz(['wk']);
     if (filter === 'fourth') return makeRuleQuiz(['fourth']);
     if (filter === 'bal') return makeBalQuiz();
