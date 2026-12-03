@@ -482,114 +482,23 @@ const PRESETS={
 const KNOWN_AB=['リベロ','すてみ','てつのこぶし','きれあじ','どくぼうそう','ふゆう','どしょく','ちょすい','よびみず','ちくでん','ひらいしん','でんきエンジン','もらいび','そうしょく','マルチスケイル','ばけのかわ','あついしぼう','きよめのしお','いかく','かたやぶり','ちからもち','ヨガパワー','てきおうりょく','フェアリースキン','スカイスキン','テクニシャン','スキルリンク','メガランチャー','へんげんじざい','かたいツメ','グラスメイカー','サイコメイカー','ひでり','あめふらし','すなおこし','ゆきふらし','すいすい','ようりょくそ','すなかき','クリアボディ','せいしんりょく','ミラーアーマー','まけんき','かちき'];
 
 /* ============ 状態 ============ */
-const DEFAULT_USAGE={
- single:`1 ガブリアス
-2 アシレーヌ
-3 カバルドン
-4 グソクムシャ
-5 ブリジュラス
-6 ミミッキュ
-7 ルカリオ
-8 リザードン
-9 ボーマンダ
-10 イダイトウ(オス)
-11 マスカーニャ
-12 サーフゴー
-13 アーマーガア
-14 カイリュー
-15 セグレイブ
-16 メタグロス
-17 ゴリランダー
-18 ギャラドス
-19 イエッサン(オス)
-20 キラフロル
-21 ブラッキー
-22 エースバーン
-23 ウォッシュロトム
-24 バシャーモ
-25 ゲッコウガ
-26 ヒートロトム
-27 ゲンガー
-28 ライチュウ
-29 ドドゲザン
-30 ウルガモス
-31 オオニューラ
-32 キュウコン(アローラ)
-33 ラグラージ
-34 バンギラス
-35 ギルガルド
-36 サザンドラ
-37 パーモット
-38 ドヒドイデ
-39 ピクシー
-40 ムクホーク
-41 フラエッテ:永遠
-42 ヤドキング(ガラル)
-43 ラウドボーン
-44 ハッサム
-45 スターミー
-46 ダイケンキ(ヒスイ)
-47 カメックス
-48 フシギバナ
-49 ソウブレイズ
-50 マフォクシー
-+ヒードラン
-+ラティオス
-+ラティアス
-+ヘイラッシャ
-+グライオン
-+ザングース`,
- double:`オオニューラ
-ゴリランダー
-ガブリアス
-ガオガエン
-ドドゲザン
-メガリザードンY
-ライチュウ
-イエッサン♀
-エルフーン
-ウルガモス
-カイリュー
-ユキメノコ
-キュウコン(アローラ)
-ブリジュラス
-モロバレル
-ペリッパー
-サーフゴー
-メガフラエッテ
-ヤバソチャ
-トリトドン
-ブリムオン
-メガギャラドス
-ミミッキュ
-アシレーヌ
-メガメタグロス
-ドラパルト
-オーロンゲ
-トゲキッス
-ウインディ
-メガラグラージ
-ニンフィア
-メガフシギバナ
-メガカメックス
-メガサーナイト
-ニョロトノ`};
+const DEFAULT_USAGE={single:'',double:''};
 const SAMPLE={
- single:[{name:'ガブリアス',preset:'physS',moves:['じしん','げきりん','ストーンエッジ','つるぎのまい']},{name:'サーフゴー',preset:'spec',moves:['ゴールドラッシュ','シャドーボール','わるだくみ','じこさいせい']}],
- double:[{name:'ガオガエン',preset:'phys',moves:['フレアドライブ','DDラリアット','ねこだまし','すてゼリフ']},{name:'ゴリランダー',preset:'phys',moves:['グラススライダー','ウッドハンマー','ねこだまし','はたきおとす']}]
+ single:[{name:'アシレーヌ',preset:'',moves:['','','','']},{name:'ガブリアス',preset:'',moves:['','','','']}],
+ double:[{name:'ガオガエン',preset:'',moves:['','','','']},{name:'ゴリランダー',preset:'',moves:['','','','']}]
 };
 const emptySlot=()=>({name:'',ab:'',preset:'',moves:['','','','']});
-let S={format:'single',teams:{single:[],double:[]},usage:{...DEFAULT_USAGE},custom:[],allPool:false,tab:'rec',open:null,sampleShown:true};
+let S={format:'single',teams:{single:[],double:[]},usage:{...DEFAULT_USAGE},src:{single:'db',double:'db'},custom:[],allPool:false,tab:'rec',open:null,sampleShown:true};
 const STORE='pokechamp-lab-v1';
-const USAGE_VER=2;
-try{const raw=localStorage.getItem(STORE);if(raw){const o=JSON.parse(raw);if(o.usageVer!==USAGE_VER&&o.usage)o.usage.single=DEFAULT_USAGE.single;S={...S,...o,tab:'rec',open:null}}}catch(e){}
+const USAGE_VER=3;
+try{const raw=localStorage.getItem(STORE);if(raw){const o=JSON.parse(raw);if(o.usageVer!==USAGE_VER){o.usage={...DEFAULT_USAGE};o.src={single:'db',double:'db'}}S={...S,...o,tab:'rec',open:null}}}catch(e){}
 for(const f of ['single','double']){
   if(!Array.isArray(S.teams[f])||S.teams[f].length!==6){
     const base=(S.sampleShown?SAMPLE[f]:[]).map(x=>({...emptySlot(),...x,moves:[...x.moves]}));
     while(base.length<6)base.push(emptySlot());S.teams[f]=base;
   }
 }
-function save(){try{localStorage.setItem(STORE,JSON.stringify({format:S.format,teams:S.teams,usage:S.usage,usageVer:USAGE_VER,custom:S.custom,allPool:S.allPool,sampleShown:false}))}catch(e){}}
+function save(){try{localStorage.setItem(STORE,JSON.stringify({format:S.format,teams:S.teams,usage:S.usage,src:S.src,usageVer:USAGE_VER,custom:S.custom,allPool:S.allPool,sampleShown:false}))}catch(e){}}
 
 /* ============ ロスター ============ */
 let MONS={},MON_LIST=[];
@@ -620,7 +529,7 @@ const tchip=t=>`<span class="t" style="background:${TCOL[t][0]};color:${TCOL[t][
 
 /* ============ ステータスとダメージ計算 ============ */
 function calcStats(base,key){
-  const p=PRESETS[key]||PRESETS.phys,sp=p.sp,ks=['a','b','c','d','s'],o={hp:base[0]+75+(sp.h||0)};
+  const p=(key&&typeof key==='object')?key:(PRESETS[key]||PRESETS.phys),sp=p.sp,ks=['a','b','c','d','s'],o={hp:base[0]+75+(sp.h||0)};
   ks.forEach((k,i)=>{const nat=p.up===k?1.1:p.down===k?0.9:1;o[k]=Math.floor((base[i+1]+20+(sp[k]||0))*nat)});
   return o;
 }
@@ -631,11 +540,14 @@ function defaultPreset(m){
   return 'phys';
 }
 function makeEnt(mon,ab,preset,moveNames){
-  const pk=PRESETS[preset]?preset:defaultPreset(mon);
-  const moves=(moveNames&&moveNames.filter(Boolean).length?moveNames:mon.moves.slice(0,4)).map(n=>MOVES[norm(n)]).filter(Boolean);
+  let pk=preset;
+  if(!(pk&&typeof pk==='object')&&!PRESETS[pk]){const ms=mainSet(mon);pk=ms?ms.cfg:defaultPreset(mon)}
+  const fallback=(()=>{const ms=mainSet(mon);return ms?ms.moves.slice(0,4):mon.moves.slice(0,4)})();
+  const moves=(moveNames&&moveNames.filter(Boolean).length?moveNames:fallback).map(n=>MOVES[norm(n)]).filter(Boolean);
   const st=calcStats(mon.base,pk);
   if(mon.defBase){const d=calcStats(mon.defBase,pk);st.b=d.b;st.d=d.d}
-  return {mon,name:mon.name,types:mon.types,ab:ab||mon.ab,preset:pk,st,moves,mega:isMega(mon)};
+  const plabel=typeof pk==='object'?pk.label:PRESETS[pk].label;
+  return {mon,name:mon.name,types:mon.types,ab:ab||(mainSet(mon)||{}).ability||mon.ab,preset:pk,plabel,st,moves,mega:isMega(mon)};
 }
 const IMMUNE={ふゆう:'じめん',どしょく:'じめん',ちょすい:'みず',よびみず:'みず',ちくでん:'でんき',ひらいしん:'でんき',でんきエンジン:'でんき',もらいび:'ほのお',そうしょく:'くさ'};
 const WEATHER_AB={ひでり:'sun',あめふらし:'rain',すなおこし:'sand',ゆきふらし:'snow'};
@@ -727,6 +639,124 @@ function matchup(M,T,ctx){
 const combine=sc=>{const s=[...sc].sort((a,b)=>b-a);return Math.min(1,(s[0]||0)+0.3*(s[1]||0))};
 const weightOf=r=>1/(1+(r-1)*0.08);
 
+/* ============ バトルデータベース（champs.pokedb.tokyo）の取り込み ============ */
+let DB=null,DB_ERR='';
+const SET_CACHE={single:new Map(),double:new Map()};
+const dbName=p=>norm(p.name);
+function applyDB(db){
+  DB=db;
+  for(const [n0,m] of Object.entries(db.moves||{})){
+    const n=norm(n0);if(MOVES[n])continue;
+    let cat={物理:'P',特殊:'S',変化:'X'}[m.cat]||'X';let pow=parseInt(String(m.power).normalize('NFKC'),10)||0;
+    if(cat!=='X'&&!pow)pow=60; // 威力が変わる技はひとまず60
+    const tg=(m.tags||[]).join(' ');let f='';
+    if(cat!=='X'&&/全体/.test(m.range||''))f+='s';
+    if(/接触/.test(tg))f+='c';if(cat!=='X'&&/優先度\+/.test(tg))f+='p';if(/音/.test(tg))f+='V';if(/パンチ/.test(tg))f+='U';if(/切/.test(tg))f+='Z';if(/波動/.test(tg))f+='L';
+    MOVES[n]={name:n,type:m.type,cat,pow,f};
+  }
+  for(const p of Object.values(db.pokemon||{})){
+    const u=p.usage.single||p.usage.double;
+    for(const f of p.forms){
+      const active=f.key===p.active,mega=/^メガ/.test(norm(f.name));
+      if(!active&&!mega)continue;
+      const name=active?dbName(p):norm(f.name);
+      const old=MONS[name];
+      const ab=active?((u&&u.abilities[0]&&u.abilities[0].name)||f.abilities[0]||''):(f.abilities[0]||'');
+      const mon={name,types:f.types,base:old&&old.defBase?old.base:f.base,defBase:old?old.defBase:null,ab,role:old?old.role:(f.base[1]>=f.base[3]?'phys':'spec'),
+        moves:u?u.moves.map(x=>norm(x.name)):(old?old.moves:[]),custom:false,db:p.key};
+      if(old&&!old.custom)MON_LIST[MON_LIST.indexOf(old)]=mon;else if(!old)MON_LIST.push(mon);
+      MONS[name]=mon;
+    }
+  }
+  SET_CACHE.single.clear();SET_CACHE.double.clear();
+  document.getElementById('dl-mon').innerHTML=MON_LIST.map(m=>`<option value="${esc(m.name)}">`).join('');
+  document.getElementById('dl-move').innerHTML=Object.keys(MOVES).map(n=>`<option value="${esc(n)}">`).join('');
+}
+function fillEmptyMoves(){
+  for(const f of ['single','double'])S.teams[f].forEach(sl=>{const m=findMon(sl.name);if(!m||sl.moves.some(Boolean))return;const ms=mainSet(m,f);if(ms)sl.moves=ms.moves.slice(0,4).concat(['','','','']).slice(0,4)});
+}
+const useDB=()=>!!(DB&&DB.rules&&DB.rules[S.format]&&S.src[S.format]!=='manual');
+function spreadGroup(sp){const a=sp.a||0,c=sp.c||0;if(a>=20&&c>=20)return 'mix';if(a>=20)return 'phys';if(c>=20)return 'spec';return 'bulk'}
+const GROUP_LABEL={phys:'物理',spec:'特殊',mix:'両刀',bulk:'耐久'};
+function pickNature(u,sp,g){
+  for(const n of u.natures||[]){
+    if(!n.up)continue;if((sp[n.up]||0)<10)continue;
+    if((g==='phys'||g==='mix')&&n.down==='a')continue;if((g==='spec'||g==='mix')&&n.down==='c')continue;
+    if(n.down&&(sp[n.down]||0)>=10)continue;
+    return n;
+  }
+  return {name:'無補正',up:null,down:null};
+}
+/* そのポケモンの型（能力ポイントの配分ごと）を、採用率つきで返す */
+function dbSets(mon,rule){
+  rule=rule||S.format;
+  if(!DB||!mon.db)return null;
+  const cache=SET_CACHE[rule];if(cache.has(mon.name))return cache.get(mon.name);
+  const p=DB.pokemon[mon.db],u=p&&p.usage[rule];
+  if(!u||!u.spreads||!u.spreads.length){cache.set(mon.name,null);return null}
+  const groups={};let tot=0;
+  for(const sp of u.spreads){const g=spreadGroup(sp.sp);(groups[g]=groups[g]||{g,rate:0,top:null}).rate+=sp.rate;if(!groups[g].top)groups[g].top=sp;tot+=sp.rate}
+  let gs=Object.values(groups).sort((a,b)=>b.rate-a.rate);
+  gs=gs.filter((x,i)=>i===0||(i<2&&x.rate/tot>=0.2));
+  const gtot=gs.reduce((a,x)=>a+x.rate,0);
+  const isMegaForm=isMega(mon);
+  const ability=isMegaForm?mon.ab:((u.abilities[0]&&u.abilities[0].name)||mon.ab);
+  const sets=gs.map(x=>{
+    const sp={h:0,a:0,b:0,c:0,d:0,s:0,...x.top.sp},nat=pickNature(u,sp,x.g);
+    const ok=m=>{const mv=MOVES[norm(m.name)];if(!mv)return false;if(mv.cat==='X')return true;if(x.g==='phys')return mv.cat==='P'||mv.cat==='F';if(x.g==='spec')return mv.cat==='S'||mv.cat==='F';return true};
+    let mv=u.moves.filter(m=>m.rate>=5&&ok(m));
+    if(!mv.some(m=>{const o=MOVES[norm(m.name)];return o&&o.cat!=='X'}))mv=u.moves.filter(m=>m.rate>=5);
+    const label=`${x.top.label.replace(/\s/g,'')}・${nat.name}`;
+    return {cfg:{sp,up:nat.up,down:nat.down,label:`${GROUP_LABEL[x.g]}型 ${label}`},moves:mv.map(m=>norm(m.name)),ability,share:x.rate/gtot,label,group:x.g};
+  });
+  cache.set(mon.name,sets);return sets;
+}
+/* メガストーンの採用率 → メガシンカした姿の割合 */
+function megaShares(p,u){
+  const megas=p.forms.filter(f=>/^メガ/.test(norm(f.name))).map(f=>MONS[norm(f.name)]).filter(Boolean),out=[];
+  for(const it of (u&&u.items)||[]){
+    const nm=norm(it.name);if(!/ナイト/.test(nm))continue;
+    const L=/[XYZ]$/.test(nm)?nm.slice(-1):'';
+    const mf=megas.find(m=>L?m.name.endsWith(L):!/[XYZ]$/.test(m.name));
+    if(mf)out.push({m:mf,share:it.rate/100,stone:it.name});
+  }
+  return out;
+}
+/* 同じページを共有するメガが2種類以上あるとき（リザードンX/Yなど）、物理型は攻撃寄りの姿、特殊型は特攻寄りの姿に割り振る */
+function setsForForm(mon,rule){
+  rule=rule||S.format;const sets=dbSets(mon,rule);
+  if(!sets||!isMega(mon))return sets;
+  const p=DB.pokemon[mon.db],used=megaShares(p,p.usage[rule]).filter(x=>x.share>=0.05).map(x=>x.m);
+  if(used.length<2||!used.includes(mon))return sets;
+  const lean=m=>m.base[1]-m.base[3];
+  const best=g=>g==='phys'?used.reduce((a,b)=>lean(b)>lean(a)?b:a):g==='spec'?used.reduce((a,b)=>lean(b)<lean(a)?b:a):null;
+  let f=sets.filter(x=>{const b=best(x.group);return !b||b===mon});
+  if(!f.length)f=[sets[0]];
+  const t=f.reduce((a,x)=>a+x.share,0);return f.map(x=>({...x,share:x.share/t}));
+}
+const mainSet=(mon,rule)=>{const ss=setsForForm(mon,rule);return ss&&ss.length?[...ss].sort((a,b)=>b.share-a.share)[0]:null};
+/* 使用率上位を「姿（メガ）× 型」に分けた対策相手の一覧 */
+function dbThreatList(){
+  const out=[],R=DB.rules[S.format].ranking.slice(0,50);
+  for(const r of R){
+    const p=DB.pokemon[r.key];if(!p||!p.usage[S.format])continue;
+    const u=p.usage[S.format],base=MONS[dbName(p)];if(!base)continue;
+    const ms=megaShares(p,u),used=ms.reduce((a,x)=>a+x.share,0);
+    const forms=[{m:base,share:Math.max(0,1-used)},...ms];
+    let fs=forms.filter(f=>f.share>=0.12);if(!fs.length)fs=[forms[0]];
+    const ft=fs.reduce((a,f)=>a+f.share,0);
+    for(const f of fs){
+      const sets=setsForForm(f.m)||[{cfg:defaultPreset(f.m),moves:f.m.moves,ability:f.m.ab,share:1,label:''}];
+      for(const st of sets){
+        const share=f.share/ft*st.share;
+        out.push({m:f.m,cfg:st.cfg,moves:st.moves,ab:st.ability,rank:r.rank,w:weightOf(r.rank)*share,share,
+          setLabel:st.label,formShare:f.share,stone:f.stone,src:r.name,id:f.m.name+'|'+st.label});
+      }
+    }
+  }
+  return {list:out,bad:[]};
+}
+
 /* ============ 分析 ============ */
 function teamEnts(){
   return S.teams[S.format].map((sl,i)=>{const m=findMon(sl.name);return m?{...makeEnt(m,sl.ab,sl.preset,sl.moves),slot:i}:null}).filter(Boolean);
@@ -758,12 +788,12 @@ function usageList(){
 function analyze(){
   const ctx={doubles:S.format==='double'};
   const team=teamEnts();
-  const {list,bad}=usageList();
+  const {list,bad}=useDB()?dbThreatList():usageList();
   const threats=list.map(u=>{
-    const m=u.m,T=makeEnt(m,m.ab,defaultPreset(m),m.moves);
+    const m=u.m,T=u.cfg?makeEnt(m,u.ab,u.cfg,u.moves):makeEnt(m,m.ab,defaultPreset(m),m.moves);
     const rows=team.map(M=>({M,...matchup(M,T,ctx)}));
     const cover=combine(rows.map(r=>r.score));
-    return {T,rank:u.rank,w:u.w,split:u.split,src:u.src,rows,cover};
+    return {...u,T,rows,cover,id:u.id||m.name};
   });
   const tw=threats.reduce((a,t)=>a+t.w,0)||1;
   const rate=threats.reduce((a,t)=>a+t.w*t.cover,0)/tw;
@@ -780,7 +810,8 @@ function candidatePool(A,outSlot){
   return base.filter(m=>!teamSpecies.has(speciesOf(m))&&!(hasMega&&isMega(m)));
 }
 function scoreCandidate(A,cand,excludeSlot){
-  const C=makeEnt(cand,cand.ab,defaultPreset(cand),cand.moves.slice(0,4));
+  const ms=mainSet(cand);
+  const C=ms?makeEnt(cand,ms.ability,ms.cfg,ms.moves.slice(0,4)):makeEnt(cand,cand.ab,defaultPreset(cand),cand.moves.slice(0,4));
   let gain=0;const gains=[];
   for(const t of A.threats){
     const rows=t.rows.filter(r=>r.M.slot!==excludeSlot);
@@ -798,7 +829,7 @@ function scoreCandidate(A,cand,excludeSlot){
 
 /* ============ 描画：自分の6枠 ============ */
 const slotsEl=document.getElementById('slots');
-function presetOptions(sel){return `<option value="">自動</option>`+Object.entries(PRESETS).map(([k,p])=>`<option value="${k}"${k===sel?' selected':''}>${p.label}</option>`).join('')}
+function presetOptions(sel){return `<option value="">自動（環境で一番多い配分）</option>`+Object.entries(PRESETS).map(([k,p])=>`<option value="${k}"${k===sel?' selected':''}>${p.label}</option>`).join('')}
 function renderSlots(){
   const team=S.teams[S.format];
   slotsEl.innerHTML=team.map((sl,i)=>`
@@ -821,8 +852,9 @@ function updateSlotMeta(i){
   document.getElementById('nm-'+i).classList.toggle('bad',!!sl.name&&!m);
   sl.moves.forEach((mv,j)=>document.getElementById(`mv-${i}-${j}`).classList.toggle('bad',!!mv&&!MOVES[norm(mv)]));
   if(!m){el.innerHTML=sl.name?`<span class="hint" style="color:var(--bad)">データにないポケモンです（使用率データのタブで追加できます）</span>`:'';return}
-  const pk=PRESETS[sl.preset]?sl.preset:defaultPreset(m),st=calcStats(m.base,pk);
-  document.getElementById('ab-'+i).placeholder=m.ab;
+  const ms=mainSet(m),pk=PRESETS[sl.preset]?sl.preset:(ms?ms.cfg:defaultPreset(m)),st=calcStats(m.base,pk);
+  if(m.defBase){const d=calcStats(m.defBase,pk);st.b=d.b;st.d=d.d}
+  document.getElementById('ab-'+i).placeholder=(ms&&ms.ability)||m.ab;
   el.innerHTML=m.types.map(tchip).join('')+(isMega(m)?'<span class="mega">メガ</span>':'')+`<span class="stats num">${st.hp}-${st.a}-${st.b}-${st.c}-${st.d}-${st.s}</span>`;
 }
 let timer=null;
@@ -830,7 +862,7 @@ function schedule(){clearTimeout(timer);timer=setTimeout(()=>{save();renderResul
 slotsEl.addEventListener('input',e=>{
   const inp=e.target,card=inp.closest('.slot');if(!card)return;const i=+card.dataset.i,sl=S.teams[S.format][i];
   const f=inp.dataset.f;
-  if(f==='name'){sl.name=inp.value;const m=findMon(inp.value);if(m){sl.moves=sl.moves.map((mv,j)=>mv||m.moves[j]||'');sl.moves.forEach((mv,j)=>document.getElementById(`mv-${i}-${j}`).value=mv)}}
+  if(f==='name'){sl.name=inp.value;const m=findMon(inp.value);if(m){const ms=mainSet(m),src=ms?ms.moves:m.moves;sl.moves=sl.moves.map((mv,j)=>mv||src[j]||'');sl.moves.forEach((mv,j)=>document.getElementById(`mv-${i}-${j}`).value=mv)}}
   else if(f==='ab')sl.ab=inp.value;
   else if(f==='preset')sl.preset=inp.value;
   else if(f==='move')sl.moves[+inp.dataset.j]=inp.value;
@@ -842,7 +874,7 @@ slotsEl.addEventListener('click',e=>{const b=e.target.closest('[data-act="clear"
 function addToTeam(name,replaceSlot){
   const team=S.teams[S.format];let i=replaceSlot!=null?replaceSlot:team.findIndex(s=>!findMon(s.name));
   if(i<0){toast('6体埋まっています。入れ替え候補から選んでください');return}
-  const m=findMon(name);team[i]={name:m.name,ab:'',preset:'',moves:m.moves.slice(0,4).concat(['','','','']).slice(0,4)};
+  const m=findMon(name),ms=mainSet(m);team[i]={name:m.name,ab:'',preset:'',moves:(ms?ms.moves:m.moves).slice(0,4).concat(['','','','']).slice(0,4)};
   renderSlots();save();renderResults();toast(`${m.name}を${i+1}枠目に入れました`);
 }
 
@@ -858,7 +890,7 @@ function renderResults(){
   const heavy=A.threats.filter(t=>t.cover<0.3).length;
   const sum=document.getElementById('summary');
   sum.innerHTML=`<div class="kpi"><div class="v num">${n?Math.round(A.rate*100):'—'}<small style="font-size:13px">${n?'%':''}</small></div><div class="l">使用率上位への対応度</div></div>
-   <div class="kpi"><div class="v num" style="color:${heavy?'var(--bad)':'var(--good)'}">${n?heavy:'—'}</div><div class="l">重い相手（上位${A.threats.length}体中）</div></div>
+   <div class="kpi"><div class="v num" style="color:${heavy?'var(--bad)':'var(--good)'}">${n?heavy:'—'}</div><div class="l">重い相手（${A.threats.length}パターン中）</div></div>
    <div class="kpi"><div class="v num">${n}<small style="font-size:13px">/6</small></div><div class="l">${S.format==='single'?'シングル':'ダブル'}・入力済み</div></div>`;
   ['rec','threat','bal','data'].forEach(k=>document.getElementById('tab-'+k).setAttribute('aria-selected',String(S.tab===k)));
   if(S.tab==='rec')view.innerHTML=renderRec(A);
@@ -889,26 +921,27 @@ function renderRec(A){
 function recCard(r,out){
   const m=r.cand,g=r.gains.slice(0,4);
   const why=g.length?g.map(x=>`<span class="chip">${esc(x.t.T.name)} <span class="hint">${x.mu.label}</span></span>`).join(''):'<span class="hint">弱点の重なりを減らす役</span>';
-  const mv=m.moves.slice(0,4).join(' / ');
+  const mv=r.C.moves.map(x=>x.name).join(' / ');
   const delta=(r.total>=0?'+':'')+r.total.toFixed(1);
   return `<div class="card"><div class="card-h">${out?`<span class="hint">${esc(out.name)} →</span>`:''}${monLine(m)}<span class="score num" title="対応度の上がり幅">${delta}</span></div>
    <div class="chips why">${why}</div>
-   <div class="mv">${esc(PRESETS[defaultPreset(m)].label)}｜${esc(mv)}</div>
+   <div class="mv">${esc(r.C.plabel)}｜特性 ${esc(r.C.ab)}｜${esc(mv)}</div>
    <div><button class="btn addbtn" data-add="${esc(m.name)}"${out?` data-slot="${out.slot}"`:''}>${out?'入れ替える':'パーティーに入れる'}</button></div></div>`;
 }
 function renderThreats(A){
   if(!A.team.length)return `<div class="empty">ポケモンを入れると、使用率上位それぞれに対して誰が勝てるかを表示します。</div>`;
   const rk=r=>r==='新'?PLUS_RANK+.5:r;const sorted=[...A.threats].sort((a,b)=>(a.cover-b.cover)||(rk(a.rank)-rk(b.rank)));
-  return `<p class="hint" style="margin:0 0 10px">対応度が低い順。行を開くと、メンバーごとに与えるダメージ・受けるダメージ・素早さの比較が見られます（相手は標準的な型を想定）。</p><div class="threats">`+sorted.map(t=>{
+  return `<p class="hint" style="margin:0 0 10px">対応度が低い順。行を開くと、メンバーごとに与えるダメージ・受けるダメージ・素早さの比較が見られます（相手の型・技・特性・持ち物のメガストーンはバトルデータベースの採用率から）。</p><div class="threats">`+sorted.map(t=>{
     const [c,l]=stClass(t.cover);const best=[...t.rows].sort((a,b)=>b.score-a.score)[0];
     const sub=best&&best.score>0?`${esc(best.M.name)}：${best.label}`:`勝てるメンバーがいません`;
-    const open=S.open===t.T.name;
-    return `<div class="th"><button data-open="${esc(t.T.name)}" aria-expanded="${open}"><span class="rk num">${t.rank}</span><span class="tn">${esc(t.T.name)} ${t.T.types.map(tchip).join('')}<span class="sub">${sub}</span></span><span class="st ${c}">${l}</span></button>${open?threatDetail(t):''}</div>`;
+    const open=S.open===t.id;
+    const tag=t.setLabel?`<span class="hint" style="font-weight:400">${esc(t.setLabel)}・${Math.round(t.share*100)}%</span>`:'';
+    return `<div class="th"><button data-open="${esc(t.id)}" aria-expanded="${open}"><span class="rk num">${t.rank}</span><span class="tn">${esc(t.T.name)} ${t.T.types.map(tchip).join('')}${tag}<span class="sub">${sub}</span></span><span class="st ${c}">${l}</span></button>${open?threatDetail(t):''}</div>`;
   }).join('')+`</div>`;
 }
 function threatDetail(t){
   const T=t.T;const setup=T.moves.filter(m=>SETUP.has(m.name)).map(m=>m.name);
-  return `<div class="detail"><p class="hint" style="margin:0 0 6px">${t.split?`使用率表の「${esc(t.src)}」を、この姿とほかの姿で等分しています。<br>`:''}${t.rank==='新'?'今シーズン追加の注目枠（20位相当の重み）。<br>':''}想定：${esc(PRESETS[T.preset].label)}／特性 ${esc(T.ab)}／実数値 S${T.st.s}／技 ${esc(T.moves.map(m=>m.name).join('・'))}${setup.length?`<br><b style="color:var(--warn)">積み技（${esc(setup.join('・'))}）があるので、1回積まれると下の数字より厳しくなります。</b>`:''}</p>
+  return `<div class="detail"><p class="hint" style="margin:0 0 6px">${t.setLabel?`使用率${t.rank}位「${esc(t.src)}」のうち、この姿${t.stone?`（${esc(t.stone)}）`:''}が約${Math.round(t.formShare*100)}%、その中でこの型が約${Math.round(t.share/t.formShare*100)}%。<br>`:''}${t.split?`使用率表の「${esc(t.src)}」を、この姿とほかの姿で等分しています。<br>`:''}${t.rank==='新'?'今シーズン追加の注目枠（20位相当の重み）。<br>':''}想定：${esc(T.plabel)}／特性 ${esc(T.ab)}／実数値 S${T.st.s}／技 ${esc(T.moves.map(m=>m.name).join('・'))}${setup.length?`<br><b style="color:var(--warn)">積み技（${esc(setup.join('・'))}）があるので、1回積まれると下の数字より厳しくなります。</b>`:''}</p>
   <table class="mtx"><thead><tr><th>メンバー</th><th>与えるダメージ</th><th>受けるダメージ</th><th>素早さ</th><th>判定</th></tr></thead><tbody>`+
   t.rows.map(r=>`<tr><td>${esc(r.M.name)}</td><td>${r.mb?esc(r.mb.mv.name)+' ':''}<span class="num">${rng(r.mb)}</span>${bar(r.mHit,'var(--good)')}</td><td>${r.tb?esc(r.tb.mv.name)+' ':''}<span class="num">${rng(r.tb)}</span>${bar(r.tHit,'var(--bad)')}</td><td class="num">${r.sM} ${r.faster?'＞':r.sM===r.sT?'＝':'＜'} ${r.sT}</td><td><span class="st ${r.score>=1?'s3':r.score>=0.6?'s2':r.score>0?'s1':'s0'}">${r.label}</span></td></tr>`).join('')+`</tbody></table>${t.rows[0]&&t.rows[0].w?`<p class="hint">天候（特性による）を考慮しています。</p>`:''}</div>`;
 }
@@ -949,28 +982,38 @@ function renderBalance(A){
   if(!notes.length)notes.push({c:'ok',t:'大きな偏りは見つかりませんでした。'});
   // 素早さ
   const maxS=Math.max(...T.map(e=>e.st.s),150);
-  const speed=[...T].sort((a,b)=>b.st.s-a.st.s).map(e=>`<div><span>${esc(e.name)} <span class="hint">${esc(PRESETS[e.preset].label)}</span><span class="ln" style="display:block;margin-top:2px"><i style="width:${e.st.s/maxS*100}%"></i></span></span><span class="num" style="text-align:right">${e.st.s}</span></div>`).join('');
+  const speed=[...T].sort((a,b)=>b.st.s-a.st.s).map(e=>`<div><span>${esc(e.name)} <span class="hint">${esc(e.plabel)}</span><span class="ln" style="display:block;margin-top:2px"><i style="width:${e.st.s/maxS*100}%"></i></span></span><span class="num" style="text-align:right">${e.st.s}</span></div>`).join('');
   const fast=A.threats.slice(0,18).map(t=>t.T).sort((a,b)=>b.st.s-a.st.s).slice(0,6).map(e=>`${esc(e.name)} ${e.st.s}`).join('、');
   return `<div class="sec"><h3>気になる点</h3><ul class="notes">${notes.map(n=>`<li class="${n.c}">${esc(n.t)}</li>`).join('')}</ul></div>
    <div class="sec"><h3>受けるときのタイプ相性</h3><div class="tbl-wrap"><table class="dt"><thead><tr><th></th>${T.map(e=>`<th>${esc(e.name)}</th>`).join('')}<th class="cnt">弱点</th><th>耐性</th></tr></thead><tbody>${rows}</tbody></table></div></div>
    <div class="sec"><h3>攻撃の内訳</h3><p style="margin:0">物理寄り <b class="num">${phys}</b> 体 ・ 特殊寄り <b class="num">${spec}</b> 体${have.size?`<br><span class="hint">補助：${[...have].join('・')}</span>`:''}</p></div>
    <div class="sec"><h3>素早さ（実数値）</h3><div class="speed">${speed}</div><p class="hint" style="margin:6px 0 0">上位で速い相手：${fast}</p></div>`;
 }
+function dbPanel(){
+  if(!DB)return `<div class="card"><b>最新データ</b><span class="hint">${DB_ERR?esc(DB_ERR):'読み込み中…'}</span></div>`;
+  const si=DB.season||{},r=DB.rules[S.format];
+  return `<div class="card"><div class="card-h"><b>最新データ：シーズン${esc(si.label||'')}（${esc(si.regulation||'')}）</b><span class="chip">${useDB()?'使用中':'手入力を使用中'}</span></div>
+   <div class="hint">${esc(si.from||'')}〜${esc(si.to||'')}・サイト更新 ${esc(si.updated||'')}・取り込み ${esc(DB.fetched_at||'')}</div>
+   <div class="hint">出典：<a href="https://champs.pokedb.tokyo/" target="_blank" rel="noopener">バトルデータベース チャンピオンズ</a>（${S.format==='single'?'シングル':'ダブル'}上位${r?r.ranking.length:0}体の使用率・種族値・技・特性・性格・持ち物・能力ポイント）</div>
+   ${r?`<div class="chips" style="margin-top:4px">${r.ranking.slice(0,50).map(x=>`<span class="chip"><span class="num">${x.rank}</span> ${esc(x.name)}</span>`).join('')}</div>`:''}</div>`;
+}
 function renderData(A){
   const typeOpts=t=>`<option value="">${t?'—':'タイプ1'}</option>`+TYPES.map(x=>`<option>${x}</option>`).join('');
   return `<div class="dgrid">
-   <div><h3 style="font-size:14px;margin-bottom:6px">${S.format==='single'?'シングル':'ダブル'}の使用率順</h3>
-    <textarea id="usage" aria-label="使用率順のポケモン">${esc(S.usage[S.format])}</textarea>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="usage-apply">この順位で分析</button><button class="btn" id="usage-reset">初期値に戻す</button></div>
+   <div>${dbPanel()}<h3 style="font-size:14px;margin:14px 0 6px">${S.format==='single'?'シングル':'ダブル'}の使用率順（手入力）</h3>
+    <textarea id="usage" aria-label="使用率順のポケモン" placeholder="1行に1体。ここに入れて「この順位で分析」を押すと、最新データの代わりにこの順位を使います。">${esc(S.usage[S.format])}</textarea>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn" id="usage-apply">この順位で分析</button>${DB?`<button class="btn primary" id="usage-db">最新データに戻す</button>`:''}</div>
     ${A.bad.length?`<p class="hint" style="color:var(--bad)">読み取れなかった名前：${esc(A.bad.join('、'))}（右のフォームで追加すると使えます）</p>`:''}
    </div>
    <div><p style="margin:0 0 8px;font-size:13px">1行に1体、使用率の高い順に並べます。攻略サイトの使用率ランキングをそのまま貼り付けても、先頭の順位の数字や末尾の％は無視して読み取ります。上位50体まで使います。行の先頭に「＋」を付けると、順位がなくても20位相当の重みで対策相手に入れます（新しく解禁されたポケモン向け）。「リザードン」のようにメガシンカの有無が分からない名前は、メガと通常の姿に重みを等分します。</p>
-    <p class="hint" style="margin:0 0 8px">シングルの初期値はバトルデータベースの使用率1〜50位と、今シーズン追加のヒードラン・ラティオス・ラティアス・ヘイラッシャ・グライオン・ザングースです。ダブルの初期値は上位9体ほど以降が推定なので、最新の順位に貼り替えてください。</p>
+    <p class="hint" style="margin:0 0 8px">ふだんは手入力の必要はありません。最新シーズンの使用率をバトルデータベースから自動で使います。手入力は、別のシーズンや大会の環境を試したいとき用です。</p>
     <details class="assume"><summary>計算の前提</summary>
      <ul style="padding-left:18px;margin:6px 0">
-      <li>レベル50、個体値最大。能力ポイントは1つの能力に最大32（合計66）で、型ごとに振り分けを決めています。</li>
+      <li>レベル50、個体値最大。能力ポイントは1つの能力に最大32（合計66）。相手は、バトルデータベースで採用の多い配分・性格・特性・技を、物理型／特殊型／耐久型などに分けて採用率の割合で数えます。</li>
+      <li>メガシンカは、メガストーンの持ち物採用率をその姿の割合として数えます。</li>
+      <li>「倒した／倒されたポケモン」のデータは使用数の多いポケモンほど大きく出るため、有利不利の判定には使っていません。</li>
       <li>ダメージは乱数の平均で判定し、表には最低〜最高を表示します。持ち物・ランク変化・テラスタルなどは入れていません。</li>
-      <li>相手の技は登録されている技すべてを候補に、いちばん痛い技で計算します。</li>
+      <li>相手の技は採用率5%以上の技（型に合う分類のもの）を候補に、いちばん痛い技で計算します。</li>
       <li>「後出しから勝てる」＝相手の一番痛い技を1回受けてから殴り合って勝てる。「対面なら勝てる」＝同時に出たら勝てる。素早さと先制技も見ています。</li>
       <li>特性はタイプ無効（ふゆう・ちょすい など）、いかく、マルチスケイル、ばけのかわ、ちからもち、スキン系、てきおうりょく、天候を起こす特性などを反映しています。</li>
       <li>ダブルでは全体技の威力を0.75倍にしています。2体同時の攻撃や味方の補助は考慮していません。</li>
@@ -995,8 +1038,8 @@ document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.cl
 view.addEventListener('click',e=>{
   const add=e.target.closest('[data-add]');if(add){addToTeam(add.dataset.add,add.dataset.slot!=null?+add.dataset.slot:null);return}
   const op=e.target.closest('[data-open]');if(op){S.open=S.open===op.dataset.open?null:op.dataset.open;renderResults();return}
-  if(e.target.id==='usage-apply'){S.usage[S.format]=document.getElementById('usage').value;save();renderResults();toast('使用率の順位を更新しました');return}
-  if(e.target.id==='usage-reset'){S.usage[S.format]=DEFAULT_USAGE[S.format];save();renderResults();return}
+  if(e.target.id==='usage-apply'){S.usage[S.format]=document.getElementById('usage').value;S.src[S.format]='manual';save();renderResults();toast('手入力の順位で分析します');return}
+  if(e.target.id==='usage-db'){S.src[S.format]='db';save();renderResults();toast('最新データで分析します');return}
   if(e.target.id==='af-clear'){S.custom=[];buildRoster();save();renderSlots();renderResults();return}
 });
 view.addEventListener('change',e=>{if(e.target.id==='allpool'){S.allPool=e.target.checked;save();renderResults()}});
@@ -1017,7 +1060,7 @@ document.getElementById('fmt-double').onclick=()=>setFormat('double');
 document.getElementById('btn-sample').onclick=()=>{const b=SAMPLE[S.format].map(x=>({...emptySlot(),...x,moves:[...x.moves]}));while(b.length<6)b.push(emptySlot());S.teams[S.format]=b;renderSlots();save();renderResults()};
 document.getElementById('btn-clear').onclick=()=>{S.teams[S.format]=Array.from({length:6},emptySlot);renderSlots();save();renderResults()};
 document.getElementById('btn-copy').onclick=()=>{
-  const txt=teamEnts().map(e=>`${e.name}\n特性：${e.ab}\n型：${PRESETS[e.preset].label}\n${e.moves.map(m=>'- '+m.name).join('\n')}`).join('\n\n');
+  const txt=teamEnts().map(e=>`${e.name}\n特性：${e.ab}\n型：${e.plabel}\n${e.moves.map(m=>'- '+m.name).join('\n')}`).join('\n\n');
   if(!txt){toast('まだポケモンが入っていません');return}
   const done=()=>toast('パーティーをコピーしました');
   try{navigator.clipboard.writeText(txt).then(done,()=>fallbackCopy(txt))}catch(err){fallbackCopy(txt)}
@@ -1029,4 +1072,7 @@ buildRoster();
 document.getElementById('fmt-single').setAttribute('aria-pressed',String(S.format==='single'));
 document.getElementById('fmt-double').setAttribute('aria-pressed',String(S.format==='double'));
 renderSlots();renderResults();
+fetch('data/pokedb.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+ .then(db=>{applyDB(db);fillEmptyMoves();renderSlots();renderResults()})
+ .catch(e=>{DB_ERR='最新データを読み込めませんでした（'+e.message+'）。手入力の順位で分析します。';renderResults()});
 </script>
