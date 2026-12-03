@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.34.4';
+  const ENGINE_VERSION = '0.34.5';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -134,7 +134,7 @@
     h.dpBonus = (s, pLen) => {
       const mine = len[s];
       let t1 = null; // [シングルトン, ボイド]
-      if (pLen >= 5 && mine === 3) t1 = [1, 3];
+      if (pLen >= 5 && mine === 3) t1 = [1, 2];       // 3枚サポートのボイドは+2（切り札3枚ではラフの回数が限られる）
       else if (pLen === 3 && mine >= 5) t1 = [1, 3];   // 自分の5枚以上にパートナーの3枚（逆向き）
       else if (pLen >= 5 && mine >= 4) t1 = [4, 5];
       else if (pLen === 4 && mine === 4) t1 = [3, 5];
@@ -144,6 +144,8 @@
       // 切り札のスートの長さも「5枚以上のサポートは1枚ごとに+1」で数えるので差し引く
       let b = twoSuiter(s) ? twoSuiter(s) - lenSum : 0;
       if (pLen >= 5 && mine >= 5 && !twoSuiter(s)) b -= lenB[s];
+      // 3枚サポートのダミーは、サイドの長いスートの6枚目以降の加点を数えない（ショートとの二重計上を避ける）
+      if (pLen >= 5 && mine === 3) for (const o of SUITS) if (o !== s) b -= lenB[o];
       for (const o of SUITS) if (o !== s && hand[o] === 'K') b -= 1; // フィットした後のシングルトンのKは2点として数える
       if (pLen >= 5 && mine >= 5) b += mine - 4;     // 5枚以上のサポートは1枚ごとに+1
       for (const o of SUITS) if (o !== s) { if (len[o] === 1 && hand[o] !== 'K') b += t1[0]; else if (len[o] === 0) b += t1[1]; }
@@ -2609,7 +2611,7 @@
   // 1M-1NT-2x のレスポンダー
   R('1M 1N 2m 3M', '4M', (h, c) => h.dp(c.b.M, 3) >= 13, null, 'パートナーは3枚サポートの11〜12点（3〜5点ならジャンプしない）。こちらが上の方なのでゲーム');
   // 1M-1NT-(オープナーの2回目)：6枚以上のスートを持つ11〜12点は、そのスートを3の代で言って招待
-  RD(seq => seq.length === 3 && /^1[HS]$/.test(seq[0]) && seq[1] === '1N' && isBid(seq[2]) && seq[2][0] === '2' ? { M: seq[0][1] } : null, (h, c) => {
+  RD(seq => seq.length === 3 && /^1[HS]$/.test(seq[0]) && seq[1] === '1N' && isBid(seq[2]) && seq[2][0] === '2' && !revSeq(seq) ? { M: seq[0][1] } : null, (h, c) => { // リバース（1♥-1NT-2♠）は別扱い
     const { M } = c.b;
     if (h.len[M] >= 3 || (c.seq[2] === '2' + M && h.len[M] >= 2)) return null; // オープナーの6枚のメジャーにフィットがあればそちら
     const s = SUITS.find(x => x !== M && h.len[x] >= 6);
@@ -3312,6 +3314,8 @@
     if (B === 'N') {
       // 1NT応答の後のリバース：アンビッドの低い方と2NTのうち低い方＝GFでない、高い方＝GF。
       //   ノンジャンプで3のレベルのニュースート＝5枚以上GF
+      // 1NTの後で3枚サポートがあるのは、3枚サポートの招待（11〜12点）のハンド。リバースされたので3Aで合意（GF）
+      if ((A === 'H' || A === 'S') && h.len[A] >= 3 && h.dp(A, 5) >= 10.5 && legal('3' + A, s)) return { call: '3' + A, why: `${JA_SUIT[A]}3枚サポートの招待の手（1NTから3${SYM[A]}の予定だった）。リバースされたのでゲームフォーシングで3${SYM[A]}（切り札の合意）` };
       if (h.adj < 8.5) return { call: lowRelay, why: `8点以下なので、2NTと${JA_SUIT[W]}のうち低い方の${callText(lowRelay)}（ゲームフォーシングでない）` };
       const five = c.b.unbid.find(x => h.len[x] >= 5 && levelOf(cheapest(x, s)) === 3 && cheapest(x, s) !== highRelay && cheapest(x, s) !== lowRelay);
       if (five) return { call: cheapest(five, s), why: `${JA_SUIT[five]}5枚以上なので3のレベルのニュースート（ゲームフォーシング）` };
@@ -3328,6 +3332,7 @@
     if (!isBid(call)) return null;
     if (call === b.lowRelay) return { shows: { hcp: [0, 8.49] }, force: 1 };
     if (call === b.highRelay) return { shows: { hcp: [8.5, 37] }, force: 'GF' };
+    if (b.B === 'N' && (b.A === 'H' || b.A === 'S') && call === '3' + b.A) return { shows: { [b.A]: [3, 3], hcp: [10.5, 12.99], agree: b.A }, force: 'GF' };
     if (b.B === 'N') return b.unbid.includes(call[1]) && levelOf(call) === 3 ? { shows: { [call[1]]: [5, 13], hcp: [8.5, 37] }, force: 'GF' } : null;
     if (call[1] === b.B) return { shows: { [b.B]: [5, 13], hcp: [0, 8.49] }, force: 1 };
     if (call[1] === b.A) return { shows: { [b.A]: [3, 13], hcp: [8.5, 37], agree: b.A }, force: 'GF' };
@@ -4138,6 +4143,10 @@
       let r = null;
       if (major) r = pick(['4' + fit.s], 'メジャーのフィットがありゲームの点数があるので4メジャー');
       if (!r && (stoppersOk || !fit)) r = pick(['3N'], 'ゲームの点数があるので3NT');
+      // マイナーのフィットでもスラムがなく形が普通（シングルトン・ボイドなし）なら、止まっていないスートが1つまでは3NT
+      if (!r && fit && !major && totMax < 33 && Math.min(...SUITS.map(x => h.len[x])) >= 2 && SUITS.every(x => p[x][1] >= 2) &&
+          SUITS.filter(x => !(h.stopper(x) || p[x][0] >= 4 || h.len[x] >= 4 || p.stop.includes(x))).length <= 1)
+        r = pick(['3N'], 'マイナーのフィットはあるが、スラムがなく形も普通なので5マイナーより3NT');
       if (!r && fit) r = pick(['5' + fit.s], 'マイナーのフィットがありゲームの点数があるので5マイナー');
       if (!r) r = pick(['3N', '4H', '4S', '5C', '5D'], 'ゲームを目指す');
       if (r) return r;
