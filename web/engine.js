@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.0';
+  const ENGINE_VERSION = '0.37.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -146,6 +146,11 @@
       if (pLen >= 5 && mine >= 5 && !twoSuiter(s)) b -= lenB[s];
       // 3枚サポートのダミーは、サイドの長いスートの6枚目以降の加点を数えない（ショートとの二重計上を避ける）
       if (pLen >= 5 && mine === 3) for (const o of SUITS) if (o !== s) b -= lenB[o];
+      // 4枚サポートのダミーも同じ：サイドの長いスートはショート（シングルトンの加点）として数えているので、
+      // 6枚目以降の加点・2スーターの加点は数えない（例：T987.KQ5432.32.2 は1♠に9〜10点）
+      if (pLen >= 5 && mine === 4) { b -= twoSuiter(s) ? twoSuiter(s) - lenSum : 0; for (const o of SUITS) if (o !== s) b -= lenB[o]; }
+      // 4枚以上サポートのダミーにA・Kが1枚もない（QJばかり）ときは1.5点割り引く（ダブルダミーでもA・Kのない手は約1点弱い）
+      if (pLen >= 5 && mine >= 4 && pattern !== '4333' && !SUITS.some(o => /[AK]/.test(hand[o]))) b -= 1.5; // 4333は3枚サポートと同じ扱い
       for (const o of SUITS) if (o !== s && hand[o] === 'K') b -= 1; // フィットした後のシングルトンのKは2点として数える
       if (pLen >= 5 && mine >= 5) b += mine - 4;     // 5枚以上のサポートは1枚ごとに+1
       for (const o of SUITS) if (o !== s) { if (len[o] === 1 && hand[o] !== 'K') b += t1[0]; else if (len[o] === 0) b += t1[1]; }
@@ -2529,7 +2534,7 @@
   for (const M of ['H', 'S']) {
     const L = LADDER[M], o = '1' + M, sym = SYM[M], name = JA_SUIT[M];
     // 2NT（強めの6〜8）やそれより強いレイズは、HCPだけで5点以上ある手。足りなければ3M（弱いレイズ）
-    const dpOf = h => flat4A(h, M) ? Math.max(h.dp(M, 5), 9) : h.rawHcp >= 5 ? h.dp(M, 5) : Math.min(h.dp(M, 5), 6.49);
+    const dpOf = h => flat4A(h, M) ? Math.max(h.dp(M, 5), 9) : h.rawHcp >= 5 ? h.dp(M, 5) : Math.min(h.dp(M, 5), 5.99);
     R(o, L.gf, h => h.len[M] >= 4 && dpOf(h) >= 16, { [M]: [4, 13], hcp: [16, 37], agree: M },
       `${name}4枚以上のサポートで16点以上（ダミーポイント）なので${callText(L.gf)}（ゲームフォーシングのレイズ）`, 'GF');
     for (const [short, call] of Object.entries(L.spl)) {
@@ -2542,11 +2547,11 @@
       `${name}4枚以上のサポートで11〜弱めの12点（ダミーポイント）なので${callText(L.r1112)}`, 1);
     R(o, L.r910, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 9 && v < 11)(dpOf(h)), { [M]: [4, 13], hcp: [9, 10.99] },
       `${name}4枚以上のサポートで9〜10点（ダミーポイント）なので${callText(L.r910)}`, 1);
-    R(o, L.s68, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 6.5 && v < 9)(dpOf(h)), { [M]: [4, 13], hcp: [6.5, 8.99] },
-      `${name}4枚以上のサポートで強めの6〜8点（ダミーポイント）なので${callText(L.s68)}`, 1);
-    R(o, L.weak, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 3 && v < 6.5)(dpOf(h)), { [M]: [4, 13], hcp: [3, 6.49] },
-      h => h.rawHcp < 5 && h.dp(M, 5) >= 6.5 ? `${name}4枚以上のサポート。ダミーポイントは${fmt(h.dp(M, 5))}点あるが、HCPが5点未満なので${callText(L.weak)}（弱いレイズ）`
-        : `${name}4枚以上のサポートで3〜弱めの6点（ダミーポイント）なので${callText(L.weak)}（弱いレイズ）`);
+    R(o, L.s68, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 6 && v < 9)(dpOf(h)), { [M]: [4, 13], hcp: [6, 8.99] },
+      `${name}4枚以上のサポートで6〜8点（ダミーポイント）なので${callText(L.s68)}`, 1);
+    R(o, L.weak, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 3 && v < 6)(dpOf(h)), { [M]: [4, 13], hcp: [3, 5.99] },
+      h => h.rawHcp < 5 && h.dp(M, 5) >= 6 ? `${name}4枚以上のサポート。ダミーポイントは${fmt(h.dp(M, 5))}点あるが、HCPが5点未満なので${callText(L.weak)}（弱いレイズ）`
+        : `${name}4枚以上のサポートで3〜5点（ダミーポイント）なので${callText(L.weak)}（弱いレイズ。4333以外の4枚サポートは2メジャーにしない）`);
   }
   // 5枚以上のスートがあるGFの手は、4枚メジャーより2/1を優先（5枚以上のメジャーなら1♠が最優先）
   R('1H', '1S', h => h.len.S >= 4 && ((h.len.H < 3 && h.adj > 4) || (h.len.H === 3 && h.dp('H', 5) >= 11)) && !(h.len.S === 4 && h.adj >= 13 && (h.len.C >= 5 || h.len.D >= 5)), { S: [4, 13], hcp: [4, 37] },
@@ -2588,7 +2593,7 @@
   //   GFのレイズ（1♥-2♠・1♠-2NT・1♥-3♠・1♠-3NT）：ノンジャンプのニュースート＝ショート
   const RAISE_INFO = M => {
     const L = LADDER[M];
-    return { [L.weak]: { g: 20.5, gc: 19, lo: 3, hi: 6.5 }, [L.s68]: { g: 18, gc: 17, lo: 6.5, hi: 9 }, [L.r910]: { g: 15, lo: 9, hi: 11 }, [L.r1112]: { g: 13, gc: 14, lo: 11, hi: 12.5 } };
+    return { [L.weak]: { g: 20.5, gc: 19, lo: 3, hi: 6 }, [L.s68]: { g: 18, gc: 17, lo: 6, hi: 9 }, [L.r910]: { g: 15, lo: 9, hi: 11 }, [L.r1112]: { g: 13, gc: 14, lo: 11, hi: 12.5 } };
   };
   const GF_RAISE = M => [LADDER[M].gf, LADDER[M].s1215];
   // 3Mより上で、そのスートを示す一番安いビッド（4Mより下）
