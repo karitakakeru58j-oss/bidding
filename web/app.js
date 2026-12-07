@@ -299,12 +299,69 @@
       return null;
     }, (seq, st) => seq[0] === '2N' && ((seq.length === 1 && st.call === '3D') || (seq.length >= 5 && seq[1] === '3D' && seq[3] === '3S')) && !(st.call === 'P' && Math.random() < 0.8), 60000);
   }
+  // ===== メジャーのレイズとその後 =====
+  const MRAISE = {
+    H: { nongf: ['3H', '2N', '3C', '3D'], gf: ['2S', '3S', '3N', '4C', '4D'] },
+    S: { nongf: ['3S', '3C', '3D', '3H'], gf: ['2N', '3N', '4C', '4D', '4H'] },
+  };
+  // 配りのふるい：オープナーになる手（5枚以上のメジャー・11点以上）と、そのメジャーにsup枚以上のパートナー。オープナーをディーラーにする
+  const majorPre = (sup, minR = 0, minTot = 0) => hands => {
+    for (const [o, r] of [['N', 'S'], ['S', 'N']]) {
+      const eo = E.evaluate(hands[o]), er = E.evaluate(hands[r]);
+      const M = eo.len.S >= 5 && eo.len.S >= eo.len.H ? 'S' : eo.len.H >= 5 ? 'H' : null;
+      if (!M || eo.rawHcp < 11 || er.len[M] < sup || er.rawHcp < minR || eo.rawHcp + er.rawHcp < minTot) continue;
+      if (['C', 'D'].some(x => eo.len[x] > eo.len[M])) continue;
+      return o;
+    }
+    return null;
+  };
+  const isMajOpen = seq => /^1[HS]$/.test(seq[0] || '');
+  const fewPass = st => !(st.call === 'P' && Math.random() < 0.8);
+  // レスポンダーの最初のビッド（サポート3枚以上）
+  function makeMajorRespQuiz() {
+    let cur = null;
+    return makeSeqQuiz(hands => { cur = hands; return majorPre(3, 3)(hands); },
+      (seq, st) => seq.length === 1 && isMajOpen(seq) && E.evaluate(cur[st.seat]).len[seq[0][1]] >= 3, 60000);
+  }
+  // 4枚サポートのGFでないレイズ（3M・2NT/3♣・3♣/3♦・3♦/3♥）の後
+  function makeMajorLimitQuiz() {
+    return makeSeqQuiz(majorPre(4, 3), (seq, st) => seq.length >= 2 && isMajOpen(seq) && MRAISE[seq[0][1]].nongf.includes(seq[1]) && fewPass(st), 60000);
+  }
+  // GFのレイズ（1♥-2♠・1♠-2NT・3♠/3NT）とスプリンターの後
+  function makeMajorGfQuiz() {
+    return makeSeqQuiz(majorPre(4, 11), (seq, st) => seq.length >= 2 && isMajOpen(seq) && MRAISE[seq[0][1]].gf.includes(seq[1]) && fewPass(st), 60000);
+  }
+  // 3枚サポート：1M-2M の後と、1M-1NT（3枚サポートの11〜12点・3〜5点）の後
+  function makeMajor3Quiz() {
+    let cur = null;
+    return makeSeqQuiz(hands => { cur = hands; return majorPre(3, 3)(hands); }, (seq, st) => {
+      if (!isMajOpen(seq) || seq.length < 2 || !fewPass(st)) return false;
+      const M = seq[0][1];
+      if (seq[1] === '2' + M) return true;
+      if (seq[1] !== '1N') return false;
+      const rSeat = seq.length % 2 === 1 ? st.seat : (st.seat === 'N' ? 'S' : 'N');
+      return E.evaluate(cur[rSeat]).len[M] === 3;
+    }, 60000);
+  }
+  // メジャーのフィットが決まった後のスラム探し（コントロールビッド・RKCBなど）
+  function makeMajorSlamQuiz() {
+    return makeSeqQuiz(majorPre(3, 6, 27), (seq, st) => {
+      if (!isMajOpen(seq) || seq.length < 2) return false;
+      let c = null; try { c = E.buildContext(seq, false); } catch (e) { return false; }
+      return !!(c && c.slam && c.slam.active && /^[HS]$/.test(c.slam.T || '')) && fewPass(st);
+    }, 60000);
+  }
   function makeQuiz(filter) {
     if (filter === 'inv') return makeInvQuiz();
     if (filter === 'mspl') return makeMinorSplQuiz();
     if (filter === 'mfit') return makeMinorFitQuiz();
     if (filter === 'mraise') return makeMinorRaiseQuiz();
     if (filter === 'walsh') return makeWalshQuiz();
+    if (filter === 'majresp') return makeMajorRespQuiz();
+    if (filter === 'majlim') return makeMajorLimitQuiz();
+    if (filter === 'majgf') return makeMajorGfQuiz();
+    if (filter === 'maj3') return makeMajor3Quiz();
+    if (filter === 'majslam') return makeMajorSlamQuiz();
     if (filter === 'vsweak') return makeRuleQuiz(['wk']);
     if (filter === 'fourth') return makeRuleQuiz(['fourth']);
     if (filter === 'bal') return makeBalQuiz();
