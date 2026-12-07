@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.36.0';
+  const ENGINE_VERSION = '0.36.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2519,6 +2519,9 @@
     S: { gf: '2N', s68: '3C', r910: '3D', r1112: '3H', weak: '3S', s1215: '3N', spl: { C: '4C', D: '4D', H: '4H' } },
   };
   const sup4 = (h, c) => h.len[c.b.M] >= 4;
+  // 4333の4枚サポートはラフバリューがほとんどないので、GFでないレンジでは3枚サポートとして扱う（特に強めの6〜8点は2Mで）
+  const flat4 = (h, M) => h.len[M] === 4 && h.pattern === '4333';
+  const sup3 = (h, M) => h.len[M] === 3 || flat4(h, M);
   const splSuit = (h, M) => SUITS.filter(o => o !== M && h.len[o] <= 1).sort((a, b) => h.len[a] - h.len[b])[0] || null;
   for (const M of ['H', 'S']) {
     const L = LADDER[M], o = '1' + M, sym = SYM[M], name = JA_SUIT[M];
@@ -2532,13 +2535,13 @@
     }
     R(o, L.s1215, h => h.len[M] >= 4 && (v => v >= 12.5 && v < 16)(dpOf(h)), { [M]: [4, 13], hcp: [12.5, 15.99], agree: M },
       `${name}4枚以上のサポートで強めの12〜15点（ダミーポイント）、ショートなしなので${callText(L.s1215)}`, 'GF');
-    R(o, L.r1112, h => h.len[M] >= 4 && (v => v >= 11 && v < 12.5)(dpOf(h)), { [M]: [4, 13], hcp: [11, 12.49] },
+    R(o, L.r1112, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 11 && v < 12.5)(dpOf(h)), { [M]: [4, 13], hcp: [11, 12.49] },
       `${name}4枚以上のサポートで11〜弱めの12点（ダミーポイント）なので${callText(L.r1112)}`, 1);
-    R(o, L.r910, h => h.len[M] >= 4 && (v => v >= 9 && v < 11)(dpOf(h)), { [M]: [4, 13], hcp: [9, 10.99] },
+    R(o, L.r910, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 9 && v < 11)(dpOf(h)), { [M]: [4, 13], hcp: [9, 10.99] },
       `${name}4枚以上のサポートで9〜10点（ダミーポイント）なので${callText(L.r910)}`, 1);
-    R(o, L.s68, h => h.len[M] >= 4 && (v => v >= 6.5 && v < 9)(dpOf(h)), { [M]: [4, 13], hcp: [6.5, 8.99] },
+    R(o, L.s68, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 6.5 && v < 9)(dpOf(h)), { [M]: [4, 13], hcp: [6.5, 8.99] },
       `${name}4枚以上のサポートで強めの6〜8点（ダミーポイント）なので${callText(L.s68)}`, 1);
-    R(o, L.weak, h => h.len[M] >= 4 && (v => v >= 3 && v < 6.5)(dpOf(h)), { [M]: [4, 13], hcp: [3, 6.49] },
+    R(o, L.weak, h => h.len[M] >= 4 && !flat4(h, M) && (v => v >= 3 && v < 6.5)(dpOf(h)), { [M]: [4, 13], hcp: [3, 6.49] },
       h => h.rawHcp < 5 && h.dp(M, 5) >= 6.5 ? `${name}4枚以上のサポート。ダミーポイントは${fmt(h.dp(M, 5))}点あるが、HCPが5点未満なので${callText(L.weak)}（弱いレイズ）`
         : `${name}4枚以上のサポートで3〜弱めの6点（ダミーポイント）なので${callText(L.weak)}（弱いレイズ）`);
   }
@@ -2559,11 +2562,11 @@
   R('1M', '2D', (h, c) => pts(h, c) >= 13 && h.len.D >= 4 && h.len.D > h.len.C, { D: [4, 13], hcp: [13, 37] }, '13点以上でダイヤが長いので2/1の2♦（ゲームフォーシング）', 'GF');
   R('1M', '2C', (h, c) => pts(h, c) >= 13 && h.len.C >= 3, { C: [3, 13], hcp: [13, 37] }, '13点以上なので2/1の2♣（ゲームフォーシング。クラブは3枚のこともある）', 'GF');
   R('1M', '2D', (h, c) => pts(h, c) >= 13 && h.len.D >= 3, { D: [3, 13], hcp: [13, 37] }, '13点以上なので2/1の2♦（ゲームフォーシング）', 'GF');
-  R('1M', '2M', (h, c) => h.len[c.b.M] === 3 && between(supDp(h, c), 6, 10), (b) => ({ [b.M]: [3, 3], hcp: [4, 10] }), 'サポート3枚で6〜10点（ダミーポイント）なので2メジャー');
-  R('1M', '1N', (h, c) => h.len[c.b.M] === 3 && (between(supDp(h, c), 11, 12) || between(supDp(h, c), 4, 5) || (between(supDp(h, c), 3, 3) && h.hand[c.b.M].includes('K'))) || ((h.adj >= 6 || (h.adj > 4 && SUITS.some(s => h.hand[s].includes('A')))) && h.adj < 13),
-    (b) => ({ hcp: [3, 12], ...(b.M === 'H' ? { S: [0, 3] } : {}) }), (h, c) => h.len[c.b.M] === 3 && supDp(h, c) >= 11
-      ? 'サポート3枚で11〜12点（ダミーポイント）なので、まずセミフォーシング1NT（次に3メジャーにジャンプ）'
-      : h.len[c.b.M] === 3 && supDp(h, c) < 6 ? (supDp(h, c) < 4 ? '切り札のKを持つサポート3枚で3点（ダミーポイント）なのでセミフォーシング1NT' : 'サポート3枚で4〜5点（ダミーポイント）なのでセミフォーシング1NT')
+  R('1M', '2M', (h, c) => sup3(h, c.b.M) && between(supDp(h, c), 6, 10), (b) => ({ [b.M]: [3, 4], hcp: [4, 10] }), (h, c) => flat4(h, c.b.M) ? '4枚サポートだが4333でラフバリューがないので、3枚サポートと同じに扱って2メジャー（6〜10点）' : 'サポート3枚で6〜10点（ダミーポイント）なので2メジャー');
+  R('1M', '1N', (h, c) => sup3(h, c.b.M) && (between(supDp(h, c), 11, 12) || between(supDp(h, c), 4, 5) || (between(supDp(h, c), 3, 3) && h.hand[c.b.M].includes('K'))) || ((h.adj >= 6 || (h.adj > 4 && SUITS.some(s => h.hand[s].includes('A')))) && h.adj < 13),
+    (b) => ({ hcp: [3, 12], ...(b.M === 'H' ? { S: [0, 3] } : {}) }), (h, c) => sup3(h, c.b.M) && supDp(h, c) >= 11
+      ? `${flat4(h, c.b.M) ? '4333の4枚サポート（ラフバリューがないので3枚と同じに扱う）' : 'サポート3枚'}で11〜12点（ダミーポイント）なので、まずセミフォーシング1NT（次に3メジャーにジャンプ）`
+      : sup3(h, c.b.M) && supDp(h, c) < 6 ? (supDp(h, c) < 4 ? '切り札のKを持つサポート3枚で3点（ダミーポイント）なのでセミフォーシング1NT' : `${flat4(h, c.b.M) ? '4333の4枚サポート（3枚と同じに扱う）' : 'サポート3枚'}で4〜5点（ダミーポイント）なのでセミフォーシング1NT`)
       : '6〜12点でほかに適当なビッドがないのでセミフォーシング1NT');
   R('1M', 'P', () => true, { hcp: [0, 5] }, '弱いのでパス');
 
@@ -2674,7 +2677,7 @@
     if (!s || h.adjWith(s) < 10.5 || h.adjWith(s) >= 13 || !legal('3' + s, c.seq)) return null;
     return { call: '3' + s, why: `${JA_SUIT[s]}6枚以上（6枚目からの加点込みで${fmt(h.adjWith(s))}点）で11〜12点なので、${JA_SUIT[s]}を示しながら3${SYM[s]}で招待` };
   }, (call, b, before) => isBid(call) && call[0] === '3' && call[1] !== b.M && call[1] !== 'N' ? { shows: { [call[1]]: [6, 13], hcp: [10.5, 12.99] } } : null);
-  R('1M 1N 2m', '3M', (h, c) => h.len[c.b.M] >= 3 && between(supDp(h, c), 11, 12), (b) => ({ [b.M]: [3, 3], hcp: [11, 12.99] }), 'メジャー3枚のサポートで11〜12点（ダミーポイント）なので3メジャーにジャンプ');
+  R('1M 1N 2m', '3M', (h, c) => h.len[c.b.M] >= 3 && between(supDp(h, c), 11, 12), (b) => ({ [b.M]: [3, 4], hcp: [11, 12.99] }), 'メジャー3枚のサポートで11〜12点（ダミーポイント）なので3メジャーにジャンプ');
   R('1M 1N 2m', '2M', (h, c) => h.len[c.b.M] >= 3 || (h.len[c.b.M] === 2 && h.len[c.b.m] <= 2), null, 'メジャーの方が合うので2メジャーに戻す（プリファレンス）');
   R('1M 1N 2m', '3m', (h, c) => h.len[c.b.m] >= 5 && between(h.hcp, 10, 12), null, 'マイナーのサポートが厚く10〜12点なので3マイナーで招待');
   R('1S 1N 2C', '2D', h => h.len.D >= 6 && h.hcp < 10, null, 'ダイヤ6枚以上で弱いので2♦');
