@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.36.1';
+  const ENGINE_VERSION = '0.37.0';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -128,8 +128,8 @@
       const top2 = SUITS.slice().sort((a, b) => len[b] - len[a]).slice(0, 2);
       const sum = len[top2[0]] + len[top2[1]];
       const other = top2.find(x => x !== s);
-      // もう一方の長いスートにA・K・Qがないとき（中身のない長いスート）は加点しない
-      return top2.includes(s) && len[s] >= 4 && sum >= 10 && other && /[AKQ]/.test(hand[other]) ? 1.5 + (sum - 10) : 0;
+      // もう一方の長いスートの中身が薄いとき（AかKがない、またはAKQJTが1枚だけ）は加点しない（QJT632のような弱い6枚スートなど）
+      return top2.includes(s) && len[s] >= 4 && sum >= 10 && other && /[AK]/.test(hand[other]) && count(other, 'AKQJT') >= 2 ? 1.5 + (sum - 10) : 0;
     };
     h.dpBonus = (s, pLen) => {
       const mine = len[s];
@@ -2520,13 +2520,16 @@
   };
   const sup4 = (h, c) => h.len[c.b.M] >= 4;
   // 4333の4枚サポートはラフバリューがほとんどないので、GFでないレンジでは3枚サポートとして扱う（特に強めの6〜8点は2Mで）
-  const flat4 = (h, M) => h.len[M] === 4 && h.pattern === '4333';
+  //   ただしAが2枚以上ある4333は、4枚サポートのレイズ（2M+3＝9〜10点以上）で示す
+  const aces = h => SUITS.filter(s => h.hand[s].includes('A')).length;
+  const flat4 = (h, M) => h.len[M] === 4 && h.pattern === '4333' && aces(h) < 2;
+  const flat4A = (h, M) => h.len[M] === 4 && h.pattern === '4333' && aces(h) >= 2;
   const sup3 = (h, M) => h.len[M] === 3 || flat4(h, M);
   const splSuit = (h, M) => SUITS.filter(o => o !== M && h.len[o] <= 1).sort((a, b) => h.len[a] - h.len[b])[0] || null;
   for (const M of ['H', 'S']) {
     const L = LADDER[M], o = '1' + M, sym = SYM[M], name = JA_SUIT[M];
     // 2NT（強めの6〜8）やそれより強いレイズは、HCPだけで5点以上ある手。足りなければ3M（弱いレイズ）
-    const dpOf = h => h.rawHcp >= 5 ? h.dp(M, 5) : Math.min(h.dp(M, 5), 6.49);
+    const dpOf = h => flat4A(h, M) ? Math.max(h.dp(M, 5), 9) : h.rawHcp >= 5 ? h.dp(M, 5) : Math.min(h.dp(M, 5), 6.49);
     R(o, L.gf, h => h.len[M] >= 4 && dpOf(h) >= 16, { [M]: [4, 13], hcp: [16, 37], agree: M },
       `${name}4枚以上のサポートで16点以上（ダミーポイント）なので${callText(L.gf)}（ゲームフォーシングのレイズ）`, 'GF');
     for (const [short, call] of Object.entries(L.spl)) {
@@ -2571,10 +2574,12 @@
   R('1M', 'P', () => true, { hcp: [0, 5] }, '弱いのでパス');
 
   // オープナーのリビッド：1M-2M（3枚サポート・6〜10）
-  const opDp = (h, c) => h.dp(c.b.M, 3); // オープナーもフィットが分かったらダミーポイントで数える
-  R('1M 2M', '4M', (h, c) => opDp(h, c) >= 17, null, 'パートナーは6〜10点なので17点以上（ダミーポイント）ならゲーム');
-  R('1M 2M', '3M', (h, c) => between(opDp(h, c), 15, 16), (b) => ({ hcp: [15, 16] }), '15〜16点なので3メジャーで招待');
-  R('1M 2M', 'P', () => true, { hcp: [11, 14] }, '最低点なのでパス');
+  // 中身の薄い6枚以上の切り札（AKQのうち1枚以下）は、長さ・ショートの評価を割り引く（6421などで強く数えすぎないように）
+  const weakLong = (h, M) => h.len[M] >= 6 && h.top3(M) <= 1 ? 1.5 : 0;
+  const opDp = (h, c) => h.dp(c.b.M, 3) - weakLong(h, c.b.M); // オープナーもフィットが分かったらダミーポイントで数える
+  R('1M 2M', '4M', (h, c) => opDp(h, c) >= (c.contested ? 17 : 18), null, 'パートナーは6〜10点なので18点以上（ダミーポイント。競り合いでは17点以上）ならゲーム');
+  R('1M 2M', '3M', (h, c) => c.contested ? between(opDp(h, c), 15, 16) : between(opDp(h, c), 16, 17), (b) => ({ hcp: [15, 17] }), '16〜17点（競り合いでは15〜16点）なので3メジャーで招待');
+  R('1M 2M', 'P', () => true, { hcp: [11, 15] }, '最低点なのでパス');
   R('1M 2M 3M', '4M', (h, c) => supDp(h, c) >= 8, null, '6〜10点の上の方（ダミーポイント）なので招待を受けて4メジャー');
   R('1M 2M 3M', 'P', () => true, null, '6〜10点の下の方なので招待を断ってパス');
   // 4枚サポートのレイズ（スプリンター以外）の後のオープナーのニュースート
@@ -2583,13 +2588,14 @@
   //   GFのレイズ（1♥-2♠・1♠-2NT・1♥-3♠・1♠-3NT）：ノンジャンプのニュースート＝ショート
   const RAISE_INFO = M => {
     const L = LADDER[M];
-    return { [L.weak]: { g: 19, lo: 3, hi: 6.5 }, [L.s68]: { g: 17, lo: 6.5, hi: 9 }, [L.r910]: { g: 15, lo: 9, hi: 11 }, [L.r1112]: { g: 14, lo: 11, hi: 12.5 } };
+    return { [L.weak]: { g: 20.5, gc: 19, lo: 3, hi: 6.5 }, [L.s68]: { g: 18, gc: 17, lo: 6.5, hi: 9 }, [L.r910]: { g: 15, lo: 9, hi: 11 }, [L.r1112]: { g: 13, gc: 14, lo: 11, hi: 12.5 } };
   };
   const GF_RAISE = M => [LADDER[M].gf, LADDER[M].s1215];
   // 3Mより上で、そのスートを示す一番安いビッド（4Mより下）
   const shortCallAbove = (X, M) => { for (const lv of [3, 4]) { const c = lv + X; if (rankOf(c) > rankOf('3' + M) && rankOf(c) < rankOf('4' + M)) return c; } return null; };
   RD(seq => seq.length === 2 && /^1[HS]$/.test(seq[0]) && RAISE_INFO(seq[0][1])[seq[1]] ? { M: seq[0][1], info: RAISE_INFO(seq[0][1])[seq[1]] } : null, (h, c) => {
-    const { M, info } = c.b, dp = h.dp(M, 4);
+    const { M } = c.b, dp = h.dp(M, 4) - weakLong(h, M);
+    const info = c.contested && c.b.info.gc ? { ...c.b.info, g: c.b.info.gc } : c.b.info; // 競り合いでは少し低めでゲーム
     // ショート（スラムトライ）：パートナーの上限と合わせて32点以上になりうる
     const shorts = SUITS.filter(x => x !== M && h.len[x] <= 1).sort((a, b) => h.len[a] - h.len[b]);
     if (shorts.length && dp + info.hi >= 32) {
@@ -2630,13 +2636,13 @@
   for (const M of ['H', 'S']) {
     const L = LADDER[M], o = '1' + M, sym = SYM[M];
     const sign = '3' + M, game = '4' + M; // 強さはダミーポイント（パートナーは4枚以上）
-    R(`${o} ${L.weak}`, game, h => h.dp(M, 4) >= 19, null, 'パートナーは3〜6点だが、こちらが非常に強いのでゲーム');
+    R(`${o} ${L.weak}`, game, (h, c) => h.dp(M, 4) - weakLong(h, M) >= (c.contested ? 19 : 20.5), null, 'パートナーは3〜6点だが、こちらが非常に強い（ダミーポイント20.5点以上）のでゲーム');
     R(`${o} ${L.weak}`, 'P', () => true, null, 'パートナーは3〜6点の弱いレイズなのでパス');
-    R(`${o} ${L.s68}`, game, h => h.dp(M, 4) >= 17, null, 'パートナーは6〜8点の4枚サポート。17点以上なのでゲーム');
+    R(`${o} ${L.s68}`, game, (h, c) => h.dp(M, 4) - weakLong(h, M) >= (c.contested ? 17 : 18), null, 'パートナーは6〜8点の4枚サポート。18点以上なのでゲーム');
     R(`${o} ${L.s68}`, sign, () => true, null, `パートナーは6〜8点の4枚サポート。ゲームには足りないので3${sym}`);
-    R(`${o} ${L.r910}`, game, h => h.dp(M, 4) >= 15, null, 'パートナーは9〜10点の4枚サポート。15点以上なのでゲーム');
+    R(`${o} ${L.r910}`, game, h => h.dp(M, 4) - weakLong(h, M) >= 15, null, 'パートナーは9〜10点の4枚サポート。15点以上なのでゲーム');
     R(`${o} ${L.r910}`, sign, () => true, null, `パートナーは9〜10点の4枚サポート。最低点なので3${sym}`);
-    R(`${o} ${L.r1112}`, game, h => h.dp(M, 4) >= 14, null, 'パートナーは11〜12点の4枚サポート。14点以上なのでゲーム');
+    R(`${o} ${L.r1112}`, game, (h, c) => h.dp(M, 4) - weakLong(h, M) >= (c.contested ? 14 : 13), null, 'パートナーは11〜12点の4枚サポート。13点以上なのでゲーム');
     R(`${o} ${L.r1112}`, sign, () => true, null, `パートナーは11〜12点の4枚サポート。最低点なので3${sym}`);
     // 2♠/2NT（16点以上）・強めの12〜15・スプリンターの後は、スラムの仕組み（slamDecide）で決める
     for (const r2 of [L.s68, L.r910, L.r1112]) R(`${o} ${r2} ${sign}`, 'P', () => true, null, 'オープナーがゲームを断ったのでパス');
@@ -4330,7 +4336,7 @@
     //   （2/1のレスポンダー側だけ。オープナーはレスポンダーの強さが分からないのでコントロールの紹介を続ける）
     if (covered && !st.rk && sure >= 32 && me === 1 && legal('4N', seq))
       return { call: '4N', why: `切り札が決まり、合わせて32点以上（自分${fmt(strengthFor(h, T, c))}点＋パートナーの下限${fmt(c.partner.hcp[0])}点）が確実でコントロールもそろっているので、すぐ4NT（RKCB）` };
-    if (covered && mot + pMot >= 7) {
+    if (covered && mot + pMot >= 6) {
       if (legal('4N', seq)) return { call: '4N', why: `全スートにコントロールがあり、2人のやる気の合計が7以上（${motTxt}）なので4NT（RKCB：キーカードを聞く）` };
       const six = '6' + T;
       if (legal(six, seq)) return { call: six, why: `全スートにコントロールがあり、やる気も十分（${motTxt}）だが4NTが使えないので${callText(six)}` };
