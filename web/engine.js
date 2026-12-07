@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.1';
+  const ENGINE_VERSION = '0.37.2';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2626,6 +2626,52 @@
     if (dp >= mid) return { call: '4' + M, why: `オープナーのリインビテーション。こちらは示した範囲（${info.lo}〜${fmt(info.hi)}点）の上半分（ダミーポイント${fmt(dp)}点）なので4${SYM[M]}` };
     return { call: '3' + M, why: `オープナーのリインビテーション。こちらは示した範囲（${info.lo}〜${fmt(info.hi)}点）の下半分（ダミーポイント${fmt(dp)}点）なので3${SYM[M]}` };
   }, () => null);
+  // 強めの12〜15のレイズ（1♥-3♠・1♠-3NT）の後のオープナー：最初のコントロール紹介はショートだけ
+  //   18点以上ならすぐ4NT（RKCB）。15〜17のバランスハンドは1NTでオープンしていることが多いので、
+  //   ハンドの噛み合いを探るのは主にショートのあるアンバランスハンド。ショートがなく18点未満なら4M
+  //   ショートの示し方：1♥-3♠ の後は 3NT＝♠・4♣・4♦、1♠-3NT の後は 4♣・4♦・4♥
+  const s1215Short = (M, X) => M === 'H' && X === 'S' ? '3N' : '4' + X;
+  const isS1215Short = seq => seq.length >= 3 && /^1[HS]$/.test(seq[0]) && seq[1] === LADDER[seq[0][1]].s1215
+    && (M => (M === 'H' && seq[2] === '3N') || (isBid(seq[2]) && seq[2][0] === '4' && seq[2][1] !== M && seq[2][1] !== 'N'))(seq[0][1]);
+  const s1215ShortSuit = seq => seq[2] === '3N' ? 'S' : seq[2][1];
+  RD(seq => seq.length === 2 && /^1[HS]$/.test(seq[0]) && seq[1] === LADDER[seq[0][1]].s1215 ? { M: seq[0][1] } : null, (h, c) => {
+    const { M } = c.b;
+    if (c.contested) return null; // 競り合いでは以前のまま（ショートを示すGFのレイズの一般のルール・スラムの仕組み）
+    if (h.adj >= 18 && legal('4N', c.seq)) return { call: '4N', why: `パートナーは強めの12〜15点（ショートなし）。こちらは18点以上（${fmt(h.adj)}点）なのですぐ4NT（RKCB）` };
+    const shorts = SUITS.filter(x => x !== M && h.len[x] <= 1).sort((a, b) => h.len[a] - h.len[b]);
+    if (shorts.length) {
+      const call = s1215Short(M, shorts[0]);
+      if (legal(call, c.seq)) return { call, why: `パートナーは強めの12〜15点（ショートなし）。${JA_SUIT[shorts[0]]}が${h.len[shorts[0]] ? 'シングルトン' : 'ボイド'}なので${callText(call)}でショートを示す（最初のコントロール紹介はショートだけ）` };
+    }
+    return { call: '4' + M, why: `パートナーは強めの12〜15点（ショートなし）。こちらはショートがなく18点未満なので4${SYM[M]}（最初のコントロール紹介はショートだけ）` };
+  }, (call, b) => {
+    if (CONTESTED) return null;
+    if (call === '4N') return { shows: { hcp: [18, 37] }, force: 'GF' };
+    if (b.M === 'H' && call === '3N') return { shows: { S: [0, 1], agree: 'H', ctrl: ['S'], interest: true }, force: 'GF' };
+    if (isBid(call) && call[0] === '4' && call[1] !== b.M && call[1] !== 'N') return { shows: { [call[1]]: [0, 1], agree: b.M, ctrl: [call[1]], interest: true }, force: 'GF' };
+    if (call === '4' + b.M) return { shows: { hcp: [11, 17.99] } };
+    return null;
+  });
+  RULES[RULES.length - 1].pre = true;
+  // オープナーのショートへのレイザー：ショートのスートのK・Q・Jを数えずに（Aは数える）コントロール紹介を続けるか決める
+  //   続けるなら4Mより下で一番安いコントロール（A・K）を示す。4Mより下で示せなければ、全スートにコントロールがあれば4NT
+  const s1215Eff = (h, M, X) => h.dp(M, 5) - [...h.hand[X]].reduce((t, card) => t + ({ K: 3, Q: 2, J: 1 }[card] || 0), 0);
+  RD(seq => seq.length === 3 && isS1215Short(seq) ? { M: seq[0][1], X: s1215ShortSuit(seq) } : null, (h, c) => {
+    if (c.contested) return null;
+    const { M, X } = c.b, eff = s1215Eff(h, M, X), G = '4' + M;
+    const waste = h.sHcp[X] - (h.hand[X].includes('A') ? 4 : 0);
+    const note = `オープナーは${JA_SUIT[X]}がショート。${JA_SUIT[X]}のK・Q・Jを除くと${fmt(eff)}点${waste > 0 ? `（${waste}点が無駄）` : ''}`;
+    if (eff < 13.5) return { call: G, why: `${note}なので${callText(G)}で止める` };
+    for (let r = rankOf(c.seq[2]) + 1; r < rankOf(G); r++) {
+      const s = STRAINS[r % 5], call = (Math.floor(r / 5) + 1) + s;
+      if (s === 'N' || s === M || s === X) continue;
+      if (/[AK]/.test(h.hand[s])) return { call, why: `${note}あるので、コントロール紹介を続けて${callText(call)}（${JA_SUIT[s]}のA・K）` };
+    }
+    const covered = SUITS.every(s => s === M || s === X || /[AK]/.test(h.hand[s]));
+    if (covered && legal('4N', c.seq)) return { call: '4N', why: `${note}あり、4${SYM[M]}より下で示せるコントロールはないが全スートにコントロールがあるので4NT（RKCB）` };
+    return { call: G, why: `${note}あるが、4${SYM[M]}より下で示せるコントロールがないので${callText(G)}` };
+  }, () => null);
+  RULES[RULES.length - 1].pre = true;
   // GFのレイズの後：ショートがあればノンジャンプのニュースートで示す
   RD(seq => seq.length === 2 && /^1[HS]$/.test(seq[0]) && GF_RAISE(seq[0][1]).includes(seq[1]) ? { M: seq[0][1] } : null, (h, c) => {
     const { M } = c.b;
@@ -4149,6 +4195,11 @@
       const me = i % 2;
       if (slam.active) {
         // 1M-GFのレイズ-ノンジャンプのニュースート＝ショート
+        if (i === 2 && !CONTESTED && seq[0] === '1H' && seq[1] === LADDER.H.s1215 && seq[2] === '3N') { // 1♥-3♠-3NT＝♠のショート
+          know[me].S = [know[me].S[0], 1];
+          slam.splShort = 'S'; slam.splBy = me; slam.interest[me]++; slam.shown[me] += 2; slam.ctrl[me].push('S');
+          forcing = false; continue;
+        }
         if (i === 2 && /^1[HS]$/.test(seq[0]) && GF_RAISE(seq[0][1]).includes(seq[1]) && isBid(seq[2]) && seq[2][1] !== 'N' && seq[2][1] !== seq[0][1] && seq[2] === cheapest(seq[2][1], seq.slice(0, 2))) {
           know[me][seq[2][1]] = [know[me][seq[2][1]][0], 1];
           slam.splShort = seq[2][1]; slam.splBy = me;
