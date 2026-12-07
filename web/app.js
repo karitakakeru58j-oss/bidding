@@ -278,10 +278,33 @@
       return after.length - 1 === g || after.length - 1 === g - 1; // ゲームなどを決めるコールと、その1つ前のコール
     });
   }
+  // 1m-2♥（リミットレイズ）・1m-2♠（ミックスドレイズ）の後
+  function makeMinorRaiseQuiz() {
+    return makeSeqQuiz(hands => {
+      for (const [o, r] of [['N', 'S'], ['S', 'N']]) {
+        const ev = E.evaluate(hands[r]), eo = E.evaluate(hands[o]);
+        if (ev.len.H < 4 && ev.len.S < 4 && Math.max(ev.len.C, ev.len.D) >= 4 && ev.rawHcp >= 6 && ev.rawHcp <= 13 && eo.rawHcp >= 11 && eo.len.H < 5 && eo.len.S < 5) return o;
+      }
+      return null;
+    }, (seq, st) => seq.length >= 2 && /^1[CD]$/.test(seq[0]) && (seq[1] === '2H' || seq[1] === '2S') && !(st.call === 'P' && Math.random() < 0.8), 60000);
+  }
+  // 2NTオープンの後のウォルシュ・リレー（2NT-3♦-3♥-3♠-3NT-4X）
+  function makeWalshQuiz() {
+    return makeSeqQuiz(hands => {
+      for (const [o, r] of [['N', 'S'], ['S', 'N']]) {
+        const ev = E.evaluate(hands[r]), eo = E.evaluate(hands[o]);
+        const m6 = Math.max(ev.len.C, ev.len.D) >= 6, m5 = ev.pattern === '5332' && (ev.len.C === 5 || ev.len.D === 5);
+        if (eo.balanced && eo.rawHcp >= 20 && eo.rawHcp <= 21 && ev.len.H < 5 && ev.len.S < 5 && ev.rawHcp >= 8 && (m6 || m5)) return o;
+      }
+      return null;
+    }, (seq, st) => seq[0] === '2N' && ((seq.length === 1 && st.call === '3D') || (seq.length >= 5 && seq[1] === '3D' && seq[3] === '3S')) && !(st.call === 'P' && Math.random() < 0.8), 60000);
+  }
   function makeQuiz(filter) {
     if (filter === 'inv') return makeInvQuiz();
     if (filter === 'mspl') return makeMinorSplQuiz();
     if (filter === 'mfit') return makeMinorFitQuiz();
+    if (filter === 'mraise') return makeMinorRaiseQuiz();
+    if (filter === 'walsh') return makeWalshQuiz();
     if (filter === 'vsweak') return makeRuleQuiz(['wk']);
     if (filter === 'fourth') return makeRuleQuiz(['fourth']);
     if (filter === 'bal') return makeBalQuiz();
