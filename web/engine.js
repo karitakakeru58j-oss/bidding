@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.2';
+  const ENGINE_VERSION = '0.37.3';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2672,6 +2672,48 @@
     return { call: G, why: `${note}あるが、4${SYM[M]}より下で示せるコントロールがないので${callText(G)}` };
   }, () => null);
   RULES[RULES.length - 1].pre = true;
+  // 2M+1（1♥-2♠・1♠-2NT：16点以上の4枚サポート）の後のオープナー
+  //   ショートがあれば示す（1♥-2♠の後は 2NT＝♠・3♣・3♦、1♠-2NTの後は 3♣・3♦・3♥）
+  //   ショートがなければ：4M＝5332の11点、または12点でやる気0／3♠・3NT（1♥-2♠-3♠・1♠-2NT-3NT）＝12〜14／3M＝15点以上
+  //   6枚以上のメジャーは4Mにせず、強さ（6枚目からの加点込み）で3♠・3NTか3M
+  const gfNoShort = M => M === 'H' ? '3S' : '3N';
+  const gfShortCall = (M, X) => M === 'H' && X === 'S' ? '2N' : '3' + X;
+  RD(seq => seq.length === 2 && /^1[HS]$/.test(seq[0]) && seq[1] === LADDER[seq[0][1]].gf ? { M: seq[0][1] } : null, (h, c) => {
+    if (c.contested) return null;
+    const { M } = c.b, G = '4' + M, mid = gfNoShort(M);
+    const shorts = SUITS.filter(x => x !== M && h.len[x] <= 1).sort((a, b) => h.len[a] - h.len[b]);
+    if (shorts.length) {
+      const call = gfShortCall(M, shorts[0]);
+      return { call, why: `GFのレイズ（16点以上）に、${JA_SUIT[shorts[0]]}が${h.len[shorts[0]] ? 'シングルトン' : 'ボイド'}なので${callText(call)}でショートを示す` };
+    }
+    const six = h.len[M] >= 6, mot = motivation(h, M, c);
+    if (!six && ((h.pattern === '5332' && h.adj < 12) || (h.adj < 13 && mot === 0)))
+      return { call: G, why: h.pattern === '5332' && h.adj < 12 ? `ショートがなく、5332の11点（最低）なので${callText(G)}` : `ショートがなく、12点でスラムへのやる気がない（A・切り札のKがない）ので${callText(G)}` };
+    if (h.adj >= 15) return { call: '3' + M, why: `ショートがなく、15点以上（${fmt(h.adj)}点）なので3${SYM[M]}` };
+    return { call: mid, why: `ショートがなく、12〜14点（${fmt(h.adj)}点）なので${callText(mid)}${six ? '（6枚以上のメジャーなので4Mにはしない）' : ''}` };
+  }, (call, b) => {
+    if (CONTESTED) return null;
+    const M = b.M;
+    if (call === gfNoShort(M)) return { shows: { hcp: [11, 14.99] }, force: 'GF' };
+    if (call === '3' + M) return { shows: { hcp: [15, 37] }, force: 'GF' };
+    if (call === '4' + M) return { shows: { hcp: [11, 12.99] } };
+    return null;
+  });
+  RULES[RULES.length - 1].pre = true;
+  // 1♥-2♠-3♠・1♠-2NT-3NT（12〜14・ショートなし）へのレイザー：自分の強さ20点以上（合わせて32〜34点）なら、全スートにコントロールがあれば4NT、なければコントロール紹介
+  //   （1♥-2♠-3♠-3NT＝♠のコントロール）、全スートにコントロールがあり20点以上ならすぐ4NT。足りなければ4M
+  RD(seq => seq.length === 3 && /^1[HS]$/.test(seq[0]) && seq[1] === LADDER[seq[0][1]].gf && seq[2] === gfNoShort(seq[0][1]) ? { M: seq[0][1] } : null, (h, c) => {
+    if (c.contested) return null;
+    const { M } = c.b, G = '4' + M, str = strengthFor(h, M, c);
+    const ctl = x => /[AK]/.test(h.hand[x]) || h.len[x] <= 1;
+    const covered = SUITS.every(x => x === M || ctl(x));
+    if (str >= 20 && covered) return { call: '4N', why: `オープナーは12〜14点・ショートなし。こちらは${fmt(str)}点で合わせて32点以上、全スートにコントロールがあるので4NT（RKCB）` };
+    if (str < 20) return { call: G, why: `オープナーは12〜14点・ショートなし。こちらは${fmt(str)}点で合わせて33点に届かないので${callText(G)}` };
+    const order = M === 'H' ? [['3N', 'S'], ['4C', 'C'], ['4D', 'D']] : [['4C', 'C'], ['4D', 'D'], ['4H', 'H']];
+    for (const [call, x] of order) if (ctl(x)) return { call, why: `オープナーは12〜14点・ショートなし。こちらは${fmt(str)}点でスラムの可能性があるので${callText(call)}：${JA_SUIT[x]}のコントロール` };
+    return { call: G, why: `4${SYM[M]}より下で示せるコントロールがないので${callText(G)}` };
+  }, () => null);
+  RULES[RULES.length - 1].pre = true;
   // GFのレイズの後：ショートがあればノンジャンプのニュースートで示す
   RD(seq => seq.length === 2 && /^1[HS]$/.test(seq[0]) && GF_RAISE(seq[0][1]).includes(seq[1]) ? { M: seq[0][1] } : null, (h, c) => {
     const { M } = c.b;
@@ -4195,6 +4237,24 @@
       const me = i % 2;
       if (slam.active) {
         // 1M-GFのレイズ-ノンジャンプのニュースート＝ショート
+        // 2M+1の後のオープナー：ショート（1♥-2♠-2NT＝♠）・12〜14（3♠・3NT）・15点以上（3M）・最低（4M）
+        if (i === 2 && !CONTESTED && /^1[HS]$/.test(seq[0]) && seq[1] === LADDER[seq[0][1]].gf) {
+          const M = seq[0][1], c2 = seq[2], side = SUITS.filter(x => x !== M);
+          const noShort = () => { for (const x of side) know[me][x] = [Math.max(2, know[me][x][0]), know[me][x][1]]; };
+          if (M === 'H' && c2 === '2N') {
+            know[me].S = [know[me].S[0], 1];
+            slam.splShort = 'S'; slam.splBy = me; slam.interest[me]++; slam.shown[me] += 2; slam.ctrl[me].push('S');
+            forcing = false; continue;
+          }
+          if (c2 === (M === 'H' ? '3S' : '3N')) { noShort(); know[me].hcp = [11, 14.99]; forcing = false; continue; }
+          if (c2 === '3' + M) { noShort(); know[me].hcp = [15, 37]; slam.shown[me] = 1; forcing = false; continue; }
+          if (c2 === '4' + M) { noShort(); know[me].hcp = [11, 12.99]; forcing = false; continue; }
+        }
+        // 1♥-2♠-3♠-3NT＝♠のコントロール
+        if (i === 3 && !CONTESTED && seq[0] === '1H' && seq[1] === LADDER.H.gf && seq[2] === '3S' && seq[3] === '3N') {
+          slam.interest[me]++; slam.shown[me] += 2; slam.ctrl[me].push('S');
+          forcing = false; continue;
+        }
         if (i === 2 && !CONTESTED && seq[0] === '1H' && seq[1] === LADDER.H.s1215 && seq[2] === '3N') { // 1♥-3♠-3NT＝♠のショート
           know[me].S = [know[me].S[0], 1];
           slam.splShort = 'S'; slam.splBy = me; slam.interest[me]++; slam.shown[me] += 2; slam.ctrl[me].push('S');
@@ -4256,6 +4316,8 @@
       const t = h.dp(T, c.partner[T][0]) - h.adj; // ショートの点の目安を戻す
       v -= h.len[s] === 0 ? Math.min(t, 3) : Math.min(t, 1);
     }
+    // パートナーがショート（1枚以下）を示したスートのK・Q・Jは無駄になりやすいので数えない（Aは数える）
+    for (const s of SUITS) if (s !== T && c.partner[s][1] <= 1) for (const card of h.hand[s]) v -= ({ K: 3, Q: 2, J: 1 }[card] || 0);
     return v;
   }
   // スラムに有効な点数：次の点数は数えない
@@ -4282,8 +4344,11 @@
     return t;
   }
   function motivation(h, T, c) {
-    const spare = Math.max(0, Math.floor((strengthFor(h, T, c) - c.self.hcp[0]) / 2));
-    const m = keycards(h, T) + spare;
+    const diff = strengthFor(h, T, c) - c.self.hcp[0];
+    const spare = Math.max(0, Math.floor(diff / 2));
+    // パートナーのショートに点が無駄になって、示した下限より弱くなったら（2点ごとに）やる気を減らす
+    const short = Math.max(0, Math.floor(-diff / 2));
+    const m = Math.max(0, keycards(h, T) + spare - short);
     return slamUsefulHcp(h, c) < 11 ? Math.max(0, m - 1) : m; // 有効な点数が11点未満ならやる気-1
   }
   // パートナーの推定点数の中央と合わせて31点以上ならスラムの可能性あり
