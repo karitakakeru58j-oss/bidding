@@ -84,7 +84,7 @@ function bid(hands, dealer, nsAI, ewAI) {
         row.split = `${newT.steps[k].ruleId || '?'}（${newT === T1 ? '南北' : '東西'}・${k + 1}番目のコール）`;
       }
       // 同じ敵の手の配り直しで採点（南北から見た期待得点）
-      const opts = { rnd: seeded(SEED + i * 7 + 1), layouts: LAYOUTS, ...(DD_ONLY ? {} : { solveAll: DDS.solveAll }) };
+      const opts = { rnd: seeded(SEED + i * 7 + 1), layouts: LAYOUTS, ...(flag('vul') ? { vul: true } : {}), ...(DD_ONLY ? {} : { solveAll: DDS.solveAll }) };
       const nsScore = async (c, auc) => {
         if (!c) return 0;
         const r = await S.evalContract(DDS.solve, hands, c, auc, dealer, { ...opts, rnd: seeded(SEED + i * 7 + 1) });

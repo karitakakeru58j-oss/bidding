@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.6';
+  const ENGINE_VERSION = '0.38.0';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2597,10 +2597,132 @@
   const weakLong = (h, M) => h.len[M] >= 6 && h.top3(M) <= 1 ? 1.5 : 0;
   const opDp = (h, c) => h.dp(c.b.M, 3) - weakLong(h, c.b.M); // オープナーもフィットが分かったらダミーポイントで数える
   R('1M 2M', '4M', (h, c) => opDp(h, c) >= (c.contested ? 17 : 18), null, 'パートナーは6〜10点なので18点以上（ダミーポイント。競り合いでは17点以上）ならゲーム');
-  R('1M 2M', '3M', (h, c) => c.contested ? between(opDp(h, c), 15, 16) : between(opDp(h, c), 16, 17), (b) => ({ hcp: [15, 17] }), '16〜17点（競り合いでは15〜16点）なので3メジャーで招待');
+  // メジャーのシングルレイズ後のゲームトライ（1M-2M・1m-1M-2M。1m-1M-2M はオープンのスートを無視して同じ仕組み）
+  //   2M+1（1♥-2♥-2♠・1♠-2♠-2NT）＝ショートスートのゲームトライ。レイザーは次の段（+1）を置き、トライした人がショートを示す
+  //     1♥-2♥-2♠-2NT-3♣/3♦/3♥＝♣/♦/♠のショート、1♠-2♠-2NT-3♣-3♦/3♥/3♠＝♦/♥/♣のショート
+  //   それ以外の3Mより下のビッド＝ヘルプスートのゲームトライ（トランプ♥の2NT＝♠）。ルーザーが出そうな3枚以上のスート
+  //   3M＝招待ではなく、9枚以上のフィットが確定している招待未満の手（先に競り合う）
+  // 招待の手の分け方（シミュレーションで比べてスタイル2を採用）：
+  //   ヘルプにふさわしいスート（3枚以上で Q〜AJ：Qxx・Kxx・KJx・Axx・AJx など）があればそれ → なければショート → なければ一番弱いスートのヘルプ
+  //   招待に少し足りない手は招待しない（9枚フィットなら3M、そうでなければパス）
+  const SRT = {
+    // seq → { M, k:'1M'|'1m', n:2Mまでの長さ }
+    base(seq) {
+      if (seq.length >= 2 && /^1[HS]$/.test(seq[0]) && seq[1] === '2' + seq[0][1]) return { M: seq[0][1], k: '1M', n: 2 };
+      if (seq.length >= 3 && /^1[CD]$/.test(seq[0]) && /^1[HS]$/.test(seq[1]) && seq[2] === '2' + seq[1][1]) return { M: seq[1][1], k: '1m', n: 3 };
+      return null;
+    },
+    shortTry: M => M === 'H' ? '2S' : '2N',
+    relay: M => M === 'H' ? '2N' : '3C',
+    help: (M, X) => M === 'H' ? { S: '2N', C: '3C', D: '3D' }[X] : { C: '3C', D: '3D', H: '3H' }[X],
+    helpSuit: (M, call) => M === 'H' ? { '2N': 'S', '3C': 'C', '3D': 'D' }[call] : { '3C': 'C', '3D': 'D', '3H': 'H' }[call],
+    shortShow: (M, X) => M === 'H' ? { C: '3C', D: '3D', S: '3H' }[X] : { D: '3D', H: '3H', C: '3S' }[X],
+    shortSuit: (M, call) => M === 'H' ? { '3C': 'C', '3D': 'D', '3H': 'S' }[call] : { '3D': 'D', '3H': 'H', '3S': 'C' }[call],
+    // トライする側の強さ（1M-2M：オープナー、1m-1M-2M：レスポンダー）と、ゲーム・招待のしきい値
+    str: (h, b) => h.dp(b.M, b.k === '1M' ? 3 : 4) - weakLong(h, b.M),
+    G: k => k === '1M' ? 18 : 12.5, I: k => k === '1M' ? 15.5 : 11.5,
+    // 9枚以上のフィットが確定しているか（1M-2M はサポート3枚、1m-1M-2M はサポート4枚が前提）
+    nine: (h, b) => h.len[b.M] >= (b.k === '1M' ? 6 : 5),
+    akq: (h, X) => [...h.hand[X]].reduce((t, card) => t + ({ A: 4, K: 3, Q: 2 }[card] || 0), 0),
+    kqj: (h, X) => [...h.hand[X]].reduce((t, card) => t + ({ K: 3, Q: 2, J: 1 }[card] || 0), 0),
+    // 3枚目までで A・K・Q が埋めていない位置の数（ルーザーの目安）
+    losers(h, X) { const t = h.hand[X].slice(0, 3), n = h.len[X]; let l = Math.min(3, n); if (t.includes('A')) l--; if (t.includes('K') && n >= 2) l--; if (t.includes('Q') && n >= 3) l--; return l; },
+    // ヘルプにふさわしいスート：3枚以上で Q以上 AJ以下（2〜5点、A・K・Q は1枚まで）
+    good: (h, X) => h.len[X] >= 3 && h.sHcp[X] >= 2 && h.sHcp[X] <= 5 && h.top3(X) <= 1,
+    // レイザーの基本の強さ（ダミーポイント）
+    rbase: (h, b) => h.dp(b.M, b.k === '1M' ? 5 : 4),
+  };
+  const srSide = M => SUITS.filter(x => x !== M);
+  const srHelpOrder = (h, M, xs) => xs.sort((a, b) => SRT.losers(h, b) - SRT.losers(h, a) || h.len[b] - h.len[a] || h.sHcp[a] - h.sHcp[b]);
+  // トライする側：ゲーム・招待（ゲームトライ）・3M（9枚フィットで招待未満）・パス
+  RD(seq => { const b = SRT.base(seq); return b && seq.length === b.n ? b : null; }, (h, c) => {
+    if (c.contested) return null;
+    const b = c.b, M = b.M, s = SRT.str(h, b), who = b.k === '1M' ? 'パートナーは6〜10点の3枚サポート' : 'パートナーは11〜14点の4枚サポート';
+    if (s >= SRT.G(b.k)) {
+      if (b.k === '1M' || s >= 16) return null; // 1M-2M のゲームは従来のルール、スラムの可能性がある強い手はほかの判断に任せる
+      return { call: '4' + M, why: `${who}。${SRT.G(b.k)}点以上（ダミーポイント）なのでゲーム` };
+    }
+    if (s >= SRT.I(b.k)) {
+      const side = srSide(M);
+      const goods = srHelpOrder(h, M, side.filter(x => SRT.good(h, x)));
+      if (goods.length) { const X = goods[0]; return { call: SRT.help(M, X), why: `${who}。招待の強さで、${JA_SUIT[X]}が${h.hand[X]}（ヘルプにふさわしい Q〜AJ の3枚以上）なので${callText(SRT.help(M, X))}で${JA_SUIT[X]}のヘルプスート・ゲームトライ` }; }
+      const shorts = side.filter(x => h.len[x] <= 1).sort((a, b2) => h.len[a] - h.len[b2]);
+      if (shorts.length) return { call: SRT.shortTry(M), why: `${who}。招待の強さで、ヘルプにふさわしいスートがなく${JA_SUIT[shorts[0]]}が${h.len[shorts[0]] ? 'シングルトン' : 'ボイド'}なので${callText(SRT.shortTry(M))}（ショートスート・ゲームトライ。パートナーの次の段の後でショートを示す）` };
+      const any = srHelpOrder(h, M, side.filter(x => h.len[x] >= 3));
+      if (any.length) { const X = any[0]; return { call: SRT.help(M, X), why: `${who}。招待の強さで、ヘルプにふさわしいスートもショートもないので、一番弱い${JA_SUIT[X]}（${h.hand[X]}）で${callText(SRT.help(M, X))}のヘルプスート・ゲームトライ` }; }
+      return { call: '4' + M, why: `${who}。招待の強さでトライできるスートがないので4${SYM[M]}` };
+    }
+    if (SRT.nine(h, b)) return { call: '3' + M, why: `${who}。招待には足りないが${SYM[M]}が${h.len[M]}枚で9枚以上のフィットが確定しているので3${SYM[M]}（招待ではなく、先に競り合う）` };
+    return { call: 'P', why: `${who}。招待には足りないのでパス` };
+  }, (call, b) => {
+    if (CONTESTED) return null;
+    const M = b.M, lo = b.k === '1M' ? [11, 15.49] : [6, 11.49], inv = b.k === '1M' ? [15.5, 17.99] : [11.5, 12.49];
+    if (call === '4' + M) return { shows: { hcp: b.k === '1M' ? [18, 21] : [12.5, 15.99] } };
+    if (call === '3' + M) return { shows: { [M]: [b.k === '1M' ? 6 : 5, 13], hcp: lo } };
+    if (call === SRT.shortTry(M)) return { shows: { hcp: inv }, force: 1 };
+    const X = SRT.helpSuit(M, call);
+    if (X) return { shows: { [X]: [3, 13], hcp: inv }, force: 1 };
+    return null;
+  });
+  RULES[RULES.length - 1].pre = true;
+  // レイザー：ショートスート・トライには次の段（リレー）
+  RD(seq => { const b = SRT.base(seq); return b && seq.length === b.n + 1 && seq[b.n] === SRT.shortTry(b.M) ? b : null; }, (h, c) => {
+    if (c.contested) return null;
+    const r = SRT.relay(c.b.M);
+    return { call: r, why: `${callText(SRT.shortTry(c.b.M))}はショートスート・ゲームトライなので、次の段の${callText(r)}でショートを聞く` };
+  }, (call, b) => CONTESTED ? null : call === SRT.relay(b.M) ? { shows: {}, force: 1 } : null);
+  RULES[RULES.length - 1].pre = true;
+  // トライした側：リレーの後でショートを示す
+  RD(seq => { const b = SRT.base(seq); return b && seq.length === b.n + 2 && seq[b.n] === SRT.shortTry(b.M) && seq[b.n + 1] === SRT.relay(b.M) ? b : null; }, (h, c) => {
+    if (c.contested) return null;
+    const M = c.b.M, shorts = srSide(M).filter(x => h.len[x] <= 1).sort((a, b2) => h.len[a] - h.len[b2]);
+    if (!shorts.length) return { call: '3' + M, why: `ショートがないので3${SYM[M]}` };
+    const X = shorts[0], call = SRT.shortShow(M, X);
+    return { call, why: `${JA_SUIT[X]}が${h.len[X] ? 'シングルトン' : 'ボイド'}なので${callText(call)}でショートを示す（招待）` };
+  }, (call, b) => {
+    if (CONTESTED) return null;
+    const X = SRT.shortSuit(b.M, call);
+    return X ? { shows: { [X]: [0, 1] }, force: X === 'C' && b.M === 'S' ? 0 : 1 } : null;
+  });
+  RULES[RULES.length - 1].pre = true;
+  // レイザー：ヘルプスート・トライ／ショートへの答え（ゲームか3Mか）
+  //   ヘルプ：そのスートの A・K・Q を高く数え、4枚あれば加点。ボロの3枚・Jの3枚（A・K・Qなし）は大きく減点
+  //   ショート：そのスートの K・Q・J は無駄なので割り引く（Aは数える）。有効な点で判断する
+  RD(seq => {
+    const b = SRT.base(seq); if (!b) return null;
+    if (seq.length === b.n + 1) { const X = SRT.helpSuit(b.M, seq[b.n]); return X ? { ...b, X, t: 'H' } : null; }
+    if (seq.length === b.n + 3 && seq[b.n] === SRT.shortTry(b.M) && seq[b.n + 1] === SRT.relay(b.M)) { const X = SRT.shortSuit(b.M, seq[b.n + 2]); return X ? { ...b, X, t: 'S' } : null; }
+    return null;
+  }, (h, c) => {
+    if (c.contested) return null;
+    const { M, X, t, k } = c.b, base = SRT.rbase(h, c.b), sign = legal('3' + M, c.seq) ? '3' + M : 'P';
+    if (t === 'H') {
+      const akq = SRT.akq(h, X), bad = h.len[X] >= 3 && akq === 0, four = h.len[X] >= 4;
+      const v = base + 0.25 * akq + (four ? 1 : 0) - (bad ? 1.5 : 0), need = k === '1M' ? 8 : 13;
+      const note = `${JA_SUIT[X]}が${h.hand[X] || 'ボイド'}${bad ? '（ボロ・Jだけの3枚以上なので大きく割り引く）' : akq ? '（A・K・Qで助けられる）' : ''}${four ? '・4枚以上で加点' : ''}`;
+      return v >= need
+        ? { call: '4' + M, why: `${JA_SUIT[X]}のヘルプスート・トライ。${note}、評価${Math.round(v * 10) / 10}点（ダミーポイント）なのでゲーム` }
+        : { call: sign, why: `${JA_SUIT[X]}のヘルプスート・トライ。${note}、評価${Math.round(v * 10) / 10}点（ダミーポイント）では足りないので招待を断る` };
+    }
+    const waste = SRT.kqj(h, X), w = k === '1M' ? 0.5 : 1.5, v = base - w * waste, need = k === '1M' ? 7 : 12;
+    const note = waste ? `${JA_SUIT[X]}の K・Q・J（${waste}点）は無駄なので割り引いて` : `${JA_SUIT[X]}に無駄な K・Q・J がなく`;
+    return v >= need
+      ? { call: '4' + M, why: `パートナーは${JA_SUIT[X]}がショート。${note}有効な点が${Math.round(v * 10) / 10}点あるのでゲーム` }
+      : { call: sign, why: `パートナーは${JA_SUIT[X]}がショート。${note}有効な点が${Math.round(v * 10) / 10}点しかないので招待を断る` };
+  }, (call, b) => null);
+  RULES[RULES.length - 1].pre = true;
+  // 招待を断った3M・ゲームの後、トライした側はパス
+  RD(seq => { const b = SRT.base(seq); if (!b || seq.length < b.n + 2 || !/^[34]/.test(seq[seq.length - 1]) || seq[seq.length - 1][1] !== b.M) return null;
+    const mid = seq.slice(b.n, -1); if (!(mid.length === 1 && SRT.helpSuit(b.M, mid[0])) && !(mid.length === 3 && mid[0] === SRT.shortTry(b.M) && mid[1] === SRT.relay(b.M) && SRT.shortSuit(b.M, mid[2]))) return null; return b; },
+  (h, c) => c.contested ? null : { call: 'P', why: c.seq[c.seq.length - 1][0] === '4' ? 'パートナーが招待を受けてゲームにしたのでパス' : 'パートナーが招待を断ったのでパス' }, () => null);
+  RULES[RULES.length - 1].pre = true;
+  // 競り合いの中では従来どおり3M＝招待
+  R('1M 2M', '3M', (h, c) => c.contested && between(opDp(h, c), 15, 16), (b) => ({ hcp: [15, 16.99] }), '競り合いの中で15〜16点（ダミーポイント）なので3メジャーで招待');
   R('1M 2M', 'P', () => true, { hcp: [11, 15] }, '最低点なのでパス');
-  R('1M 2M 3M', '4M', (h, c) => supDp(h, c) >= 8, null, '6〜10点の上の方（ダミーポイント）なので招待を受けて4メジャー');
-  R('1M 2M 3M', 'P', () => true, null, '6〜10点の下の方なので招待を断ってパス');
+  R('1M 2M 3M', '4M', (h, c) => c.contested && supDp(h, c) >= 8, null, '6〜10点の上の方（ダミーポイント）なので招待を受けて4メジャー');
+  R('1M 2M 3M', 'P', (h, c) => c.contested, null, '6〜10点の下の方なので招待を断ってパス');
+  R('1M 2M 3M', 'P', () => true, null, '3メジャーは9枚フィットで招待未満なのでパス');
+  R('1m 1M 2M 3M', 'P', () => true, null, '3メジャーは9枚フィットで招待未満なのでパス');
   // 4枚サポートのレイズ（スプリンター以外）の後のオープナーのニュースート
   //   GFでないレイズ（2NT・3♣・3♦・3♥・3M など）：3Mより低いニュースート＝リインビテーション（ゲームするか微妙な手）
   //                                           3Mより高いニュースート＝ショート（スラムトライ）
