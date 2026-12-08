@@ -62,6 +62,8 @@
     const lv = Number(call[0]);
     if (lv === 1 && (h.adjNoLen < 5.5 || h.adjNoLen >= 18)) return null;
     if (lv === 2 && (h.adjNoLen < 7.5 || h.adjNoLen >= 18)) return null;
+    // 2の代の5枚スートのオーバーコールは12点以上だけ（5枚・11点の2♣などはしない）
+    if (lv === 2 && h.len[s] === 5 && h.adjNoLen < 12) return null;
     const type = lv === 1 ? (s === 'D' ? '1D' : '1M') : (isMaj(s) ? '2M' : '2m');
     return { type, call, suit: s };
   }

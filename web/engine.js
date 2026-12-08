@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.3';
+  const ENGINE_VERSION = '0.37.4';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1334,7 +1334,9 @@
           if ((r = B(c, `${T(M)}${n}枚。8点以下（または枚数が足りない）なので1${SYM[M]}`))) return r;
         } else {
           if (n >= 6 && v >= 6 && v < 11 && (r = B('4' + M, `${T(M)}6枚以上・6〜10点なので4${SYM[M]}`))) return r;
-          if (v >= 9 && v < 12 && (r = B(jumpOf(M, 1), `${T(M)}${n}枚・9〜11点なのでジャンプの${callText(jumpOf(M, 1))}（インビテーション）`))) return r;
+          if (v >= 9 && v < 12 && jumpOf(M, 1) && levelOf(jumpOf(M, 1)) < 4 && (r = B(jumpOf(M, 1), `${T(M)}${n}枚・9〜11点なのでジャンプの${callText(jumpOf(M, 1))}（インビテーション）`))) return r;
+          if (v >= 10 && v < 12 && n >= 5 && (r = B('4' + M, `${T(M)}${n}枚・10〜11点。ジャンプは4${SYM[M]}（ゲーム）になるので4${SYM[M]}`))) return r;
+          if (v < 12 && (r = B(c, `${T(M)}${n}枚。ジャンプすると4の代になるのでノンジャンプの${callText(c)}`))) return r;
           if (v < 9 && (r = B(c, `${T(M)}${n}枚・8点以下なのでノンジャンプの${callText(c)}`))) return r;
         }
       }
@@ -1347,7 +1349,7 @@
       if (v >= 12 && (r = B(cue, `ゲームフォーシングの強さ（${fmt(v)}点）なのでキュービッド（${callText(cue)}）`))) return r;
       // マイナーなど：ノンジャンプ＝8点以下、ジャンプ＝インビ
       const L = SUITS.filter(s => s !== Y).sort((a, b) => h.len[b] - h.len[a] || (isMaj(b) ? 1 : 0) - (isMaj(a) ? 1 : 0) || rankOf(cheapOf(a) || '7N') - rankOf(cheapOf(b) || '7N'))[0];
-      if (v >= 9 && (r = B(jumpOf(L, 1), `${T(L)}${h.len[L]}枚・9〜11点なのでジャンプの${callText(jumpOf(L, 1))}（インビテーション）`))) return r;
+      if (v >= 9 && jumpOf(L, 1) && levelOf(jumpOf(L, 1)) < gameLevel(L) && !(!isMaj(L) && levelOf(jumpOf(L, 1)) >= 4) && (r = B(jumpOf(L, 1), `${T(L)}${h.len[L]}枚・9〜11点なのでジャンプの${callText(jumpOf(L, 1))}（インビテーション）`))) return r;
       return B(cheapOf(L), `${T(L)}${h.len[L]}枚。8点以下なのでノンジャンプの${callText(cheapOf(L))}（パートナーのダブルにはパスしない）`) || { call: 'P', why: 'パス' };
     }
     // ビッド-ダブル-ビッドで回ってきた4番手：8点以上で4枚以上のスート（敵のスート以外）、なければNT。
@@ -2037,7 +2039,9 @@
         const c = cheapOf(s);
         if (!c) continue;
         if (levelOf(c) === 1 && a >= 8 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で8点以上なので${callText(c)}（ナチュラル）`))) return r;
-        if (levelOf(c) === 2 && a >= 11 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で11点以上なので${callText(c)}（ナチュラル）`))) return r;
+        // 2の代：6枚以上なら11点以上。5枚はAKQのうち2枚以上の良いスートで13点以上（敵が2人ともビッドしているので危ない）
+        if (levelOf(c) === 2 && h.len[s] >= 6 && a >= 11 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で11点以上なので${callText(c)}（ナチュラル）`))) return r;
+        if (levelOf(c) === 2 && h.len[s] === 5 && h.top3(s) >= 2 && a >= 13 && raw < 18 && (r = B(c, `${T(s)}の良い5枚で13点以上なので${callText(c)}（ナチュラル。5枚・11点くらいでは2の代でビッドしない）`))) return r;
         // 3の代：良い6枚以上（AKQのうち2枚以上）で補正込み13点以上
         if (levelOf(c) === 3 && h.len[s] >= 6 && h.top3(s) >= 2 && h.adj >= 13 && raw < 18 && (r = B(c, `${T(s)}の良い${h.len[s]}枚で強いので${callText(c)}（ナチュラル）`))) return r;
       }
@@ -2107,7 +2111,9 @@
       const pFirst = auction.findIndex((c, i) => c !== 'P' && mine(i) && seatAt(i) !== me);
       const myFirst = auction.findIndex((c, i) => c !== 'P' && mine(i) && seatAt(i) === me);
       const pFc = pFirst >= 0 ? auction[pFirst] : null;
-      const pMin = oppOpened ? (pFirst < 0 ? 0 : (myFirst < 0 || pFirst < myFirst) ? (pFc === '1N' ? 15 : pFc === 'X' ? 12 : 8) : 6) : (pk && pk.hcp ? pk.hcp[0] : 0);
+      // パートナーのバランシングのダブル（パス-パスで流れてきたところのダブル）は8点くらいから
+      const pBalX = pFc === 'X' && pFirst >= 2 && auction[pFirst - 1] === 'P' && auction[pFirst - 2] === 'P';
+      const pMin = oppOpened ? (pFirst < 0 ? 0 : (myFirst < 0 || pFirst < myFirst) ? (pFc === '1N' ? 15 : pFc === 'X' ? (pBalX ? 8 : 12) : 8) : 6) : (pk && pk.hcp ? pk.hcp[0] : 0);
       const tot = h.adj + pMin;
       let li = -1; for (let i = n - 1; i >= 0; i--) if (isBid(auction[i])) { li = i; break; }
       const lb = li >= 0 ? auction[li] : null, lastByOpp = li >= 0 && !mine(li);
@@ -4598,7 +4604,12 @@
       let r = null;
       if (fit && lb) {
         const inv = (gameLevel(fit.s) - 1) + fit.s;
-        r = pick([inv], 'ゲームの可能性があるのでフィットのスートで招待');
+        // マイナーの4の代は3NTを越えるので招待に使わない：3mが使えなければ、真ん中の点数で3NT・5mかパスを決める
+        if (!isMaj(fit.s) && !legal('3' + fit.s, seq)) {
+          if (totMid >= 25 && stoppersOk) r = pick(['3N'], 'マイナーの招待は3の代まで（4の代は3NTを越える）。合計の真ん中が25点以上で敵のスートも止まっているので3NT');
+          else if (totMid >= 27) r = pick(['5' + fit.s], 'マイナーの招待は3の代まで（4の代は3NTを越える）。合計の真ん中が27点以上なので5マイナー');
+          else return { call: 'P', why: 'マイナーの4の代は3NTを越えるので招待に使わない。ゲームには足りないのでパス（' + notes.join('、') + '）' };
+        } else r = pick([inv], 'ゲームの可能性があるのでフィットのスートで招待');
       }
       if (!r && !fit) r = pick(['2N'], 'ゲームの可能性があるので2NTで招待');
       if (r) return r;
@@ -5034,9 +5045,27 @@
               const oppShown = auction.flatMap((c, i) => (SEATS[(d + i) % 4] === 'E' || SEATS[(d + i) % 4] === 'W') ? shownSuits(auction, dealer, i) : []).filter(t => t !== b[1]);
               //   ただし一度パスした手は、敵のスートでも6枚以上ならナチュラルに言える（強いキュービッドとは取られない）
               if (oppShown.length) { hh.len = { ...hh.len }; for (const t of oppShown) { const c2 = cheapOf(t); if (!(hh.len[t] >= 6 && c2 && naturalOppSuitBid(auction.concat(c2), n))) hh.len[t] = 0; } }
+              // 自分がすでにビッドしている（オーバーコールなど）ときは、テイクアウト・ダブルへの応答ではない：
+              //   敵のスートが4枚以上で点があればパス（ペナルティ）、アンビッドの4枚メジャーがあればノンジャンプ、なければ自分のスートを一番安く（ジャンプしない）
+              const myBids = auction.filter((c, i) => isBid(c) && i % 4 === n % 4);
+              if (myBids.length) {
+                const h0 = evaluate(hand), Y = b[1], mine0 = myBids[0][1];
+                if (h0.len[Y] >= 4 && h0.sHcp[Y] >= 4) return { call: 'P', why: `パートナーのバランシングのダブルに、${JA_SUIT[Y]}が${h0.len[Y]}枚で点もあるのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' };
+                const Mj = ['S', 'H'].find(t => t !== Y && t !== mine0 && h0.len[t] >= 4 && cheapOf(t) && levelOf(cheapOf(t)) <= 3 && !oppShown.includes(t));
+                if (Mj) return { call: cheapOf(Mj), why: `パートナーのバランシングのダブルに、${JA_SUIT[Mj]}4枚があるので${callText(cheapOf(Mj))}`, source: 'rule', ruleId: 'bal' };
+                if (mine0 !== 'N' && cheapOf(mine0) && levelOf(cheapOf(mine0)) <= 3) return { call: cheapOf(mine0), why: `パートナーのバランシングのダブル（8点くらいから）に、すでに示した${JA_SUIT[mine0]}を一番安く${callText(cheapOf(mine0))}（ジャンプはしない）`, source: 'rule', ruleId: 'bal' };
+                return { call: 'P', why: 'パートナーのバランシングのダブルに、ほかに言うことがないのでパス', source: 'rule', ruleId: 'bal' };
+              }
               let x = null;
               try { x = TOX.advance(hh, b[1], okA, cheapOf); } catch (e) { x = null; }
-              if (x && okA(x.call)) return { call: x.call, why: x.why + '（パートナーのダブルは9〜11点くらいなので2点引いて考える）', source: 'rule', ruleId: 'bal' };
+              // バランシングのダブル（8〜9点くらいから）には、15点（HCP）なければゲームにしない
+              const raw0 = evaluate(hand).rawHcp;
+              if (x && isBid(x.call) && levelOf(x.call) >= gameLevel(x.call[1]) && raw0 < 15) {
+                const s0 = x.call[1];
+                const alt = s0 === 'N' ? (okA('2N') ? '2N' : null) : (cheapOf(s0) && levelOf(cheapOf(s0)) < gameLevel(s0) ? cheapOf(s0) : null);
+                x = alt ? { call: alt, why: `バランシングのダブル（8〜9点くらいから）なので、15点ない（${raw0}点）手ではゲームにしないで${callText(alt)}` } : { call: 'P', why: `バランシングのダブル（8〜9点くらいから）なので、15点ない（${raw0}点）手ではゲームにしない` };
+              }
+              if (x && (x.call === 'P' || okA(x.call))) return { call: x.call, why: x.why + (x.why.includes('バランシング') ? '' : '（パートナーのダブルは9〜11点くらいなので2点引いて考える）'), source: 'rule', ruleId: 'bal' };
             }
           }
         }
