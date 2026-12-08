@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.2';
+  const ENGINE_VERSION = '0.38.3';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -931,11 +931,11 @@
           if (h.balanced && stop && v >= 18 && (r = R(jump('N', seq, opp, 1).replace(/^[4-7]/, '3'), `${T(Y)}のストッパーがあるバランスハンド18〜19点なのでジャンプのNT`))) return r;
           if (ntMin && levelOf(cheap('N', seq, opp)) <= 2 && (r = R(cheap('N', seq, opp), `${T(Y)}のストッパーがあるバランスハンドの最低点なので${callText(cheap('N', seq, opp))}`))) return r;
         } else {
-          if (stop) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : callText(cheap('N', seq, opp))}`) || P('パス');
+          if (stop) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : callText(cheap('N', seq, opp))}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
           if (h.len[X] >= 6 && v >= 15 && (r = R(jump(X, seq, opp, 1), `${T(X)}6枚以上で強いのでジャンプ`))) return r;
           const m = ['C', 'D'].filter(s => s !== X && h.len[s] >= 4).sort((a, b) => h.len[b] - h.len[a])[0];
           if (m && (r = R(cheap(m, seq, opp), `パートナーはマイナー4-4以上が多い。${T(m)}4枚以上なので${callText(cheap(m, seq, opp))}`))) return r;
-          return R(cheap(X, seq, opp), `${T(Y)}のストッパーがないので${T(X)}をリビッド`) || P('パス');
+          return R(cheap(X, seq, opp), `${T(Y)}のストッパーがないので${T(X)}をリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         }
         if (v >= 15 && stop && (r = R('3N', `${T(Y)}のストッパーがあり強い（${fmt(v)}点）ので3NT`))) return r;
         if (v >= 18 && !stop && h.len[X] < 6 && (r = R(cheap(Y, seq, opp), `18点以上の強い手だが${T(Y)}のストッパーがないので、キュービッド（${callText(cheap(Y, seq, opp))}。GF、ストッパーを探す）`))) return r;
@@ -943,7 +943,7 @@
         if (h.len[X] >= 6 && (r = R(v >= 15.5 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), v >= 15.5 ? `${T(X)}6枚以上で15.5点以上なのでジャンプしてリビッド（招待）` : `${T(X)}6枚以上なので${T(X)}を一番安くリビッド`))) return r;
         const s2 = SUITS.filter(s => s !== X && s !== Y && !U.includes(s) && h.len[s] >= 4).map(s => cheap(s, seq, opp)).filter(c => c && levelOf(c) <= 2)[0];
         if (s2 && (r = R(s2, `4枚以上の${T(s2[1])}を${callText(s2)}で示す`))) return r;
-        return R(cheap(X, seq, opp), `ほかに適当なビッドがないので${T(X)}をリビッド`) || P('パス');
+        return R(cheap(X, seq, opp), `ほかに適当なビッドがないので${T(X)}をリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス');
       }
       const rs = r1[1], rl = levelOf(r1);
       // パートナーのゲーム以上のビッド（キュービッド以外）は、それをプレイしたいという意味
@@ -951,15 +951,15 @@
       // 3の代を超えるキュービッドはスラムトライ → スラムの仕組みで
       if (rs === Y && rankOf(r1) > rankOf('3' + X)) return null;
       // NTの応答
-      if (r1 === '1N') { if (v >= 17 && stop) return R('3N', '1NT（8〜10点）に対してゲームの点数なので3NT'); if (v >= 15) return R('2N', '1NT（8〜10点）に対して強いので2NTで招待'); return h.len[X] >= 6 ? R(cheap(X, seq, opp), `${T(X)}6枚以上なのでリビッド`) || P('パス') : P('1NT（8〜10点）でゲームの可能性が低いのでパス'); }
-      if (r1 === '2N') return v >= 13.5 ? R('3N', '2NT（11〜12点）の招待を受けて3NT') || P('パス') : P('2NT（11〜12点）の招待を断ってパス');
+      if (r1 === '1N') { if (v >= 17 && stop) return R('3N', '1NT（8〜10点）に対してゲームの点数なので3NT'); if (v >= 15) return R('2N', '1NT（8〜10点）に対して強いので2NTで招待'); return h.len[X] >= 6 ? R(cheap(X, seq, opp), `${T(X)}6枚以上なのでリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('1NT（8〜10点）でゲームの可能性が低いのでパス'); }
+      if (r1 === '2N') return v >= 13.5 ? R('3N', '2NT（11〜12点）の招待を受けて3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('2NT（11〜12点）の招待を断ってパス');
       if (r1 === '3N') return P('パートナーがゲームを決めたのでパス');
       // レイズ
       if (rs === X) {
         const dp = h.dp(X, maj ? 3 : 4);
-        if (maj && rl === 3 && seq[1] === '3' + X && cheap(X, [seq[0]], opp) !== '3' + X) return dp >= 19 ? R('4' + X, 'プリエンプティブ・レイズだがこちらが非常に強いのでゲーム') || P('パス') : P('パートナーはプリエンプティブ・レイズ（6点まで）なのでパス');
-        if (maj) return dp >= 17 ? R('4' + X, `シングルレイズ（6〜10点）に対して17点以上（ダミーポイント${fmt(dp)}点）なのでゲーム`) || P('パス') : P('シングルレイズ（6〜10点）に対してゲームの点数がないのでパス');
-        if (v >= 18) return stop ? R('3N', 'シングルレイズに対して18点以上でストッパーがあるので3NT') || P('パス') : R('5' + X, 'シングルレイズに対して18点以上なのでゲーム') || P('パス');
+        if (maj && rl === 3 && seq[1] === '3' + X && cheap(X, [seq[0]], opp) !== '3' + X) return dp >= 19 ? R('4' + X, 'プリエンプティブ・レイズだがこちらが非常に強いのでゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('パートナーはプリエンプティブ・レイズ（6点まで）なのでパス');
+        if (maj) return dp >= 17 ? R('4' + X, `シングルレイズ（6〜10点）に対して17点以上（ダミーポイント${fmt(dp)}点）なのでゲーム`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('シングルレイズ（6〜10点）に対してゲームの点数がないのでパス');
+        if (v >= 18) return stop ? R('3N', 'シングルレイズに対して18点以上でストッパーがあるので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : R('5' + X, 'シングルレイズに対して18点以上なのでゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス');
         return P('シングルレイズ（6〜10点）に対してゲームの点数がないのでパス');
       }
       // キュービッド
@@ -967,25 +967,25 @@
         if (maj) {
           const dp = h.dp(X, 3);
           if (dp + 10.5 >= 31 && ctlOf(h) >= 5) { for (let rr = rankOf('3' + X) + 1; rr < rankOf('4' + X); rr++) { const s = STRAINS[rr % 5], c = (Math.floor(rr / 5) + 1) + s; if (s !== 'N' && s !== X && /[AK]/.test(h.hand[s]) && (r = R(c, `キュービッド（${T(X)}3枚以上のインビ以上）に対してスラムの可能性があるので、3${SYM[X]}より高い${callText(c)}でコントロール紹介`))) return r; } }
-          if (dp >= 15) return R('4' + X, `キュービッド（インビ以上）に対して招待に乗る（ダミーポイント${fmt(dp)}点）ので4${SYM[X]}`) || R('5' + X, 'ゲーム') || P('パス');
+          if (dp >= 15) return R('4' + X, `キュービッド（インビ以上）に対して招待に乗る（ダミーポイント${fmt(dp)}点）ので4${SYM[X]}`) || R('5' + X, 'ゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス');
           // サインオフは一番安い切り札（不要なジャンプはしない）。2の代でサインオフできるなら、3の代へのジャンプはリインビテーション
           const sx = cheap(X, seq, opp);
           if (dp >= 13.5) {
             if (sx && levelOf(sx) === 2 && (r = R('3' + X, `ゲームするか微妙なので3${SYM[X]}（ジャンプ＝リインビテーション。サインオフは${callText(sx)}）`))) return r;
             const ri = SUITS.filter(s => s !== X).map(s => cheap(s, seq, opp)).filter(c => c && rankOf(c) < rankOf('3' + X)).sort((a, b) => rankOf(a) - rankOf(b))[0]; if (ri && (r = R(ri, `ゲームするか微妙なので、3${SYM[X]}以下のニュースート（${callText(ri)}）でリインビテーション`))) return r;
           }
-          return R(sx, `キュービッドに対して弱いので${callText(sx)}（サインオフ。一番安い切り札）`) || R('4' + X, `キュービッドが4の代なので4${SYM[X]}`) || P('パス');
+          return R(sx, `キュービッドに対して弱いので${callText(sx)}（サインオフ。一番安い切り札）`) || R('4' + X, `キュービッドが4の代なので4${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         }
-        if (stop) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : 'NT'}`) || P('パス');
-        return R(v >= 15 ? '4' + X : cheap(X, seq, opp), `${T(Y)}のストッパーがないので${T(X)}に戻る`) || R(cheap(X, seq, opp), `${T(X)}に戻る`) || P('パス');
+        if (stop) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : 'NT'}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+        return R(v >= 15 ? '4' + X : cheap(X, seq, opp), `${T(Y)}のストッパーがないので${T(X)}に戻る`) || R(cheap(X, seq, opp), `${T(X)}に戻る`) || P('そのビッドが言えない（代が高すぎる）のでパス');
       }
       // ジャンプしたニュースート（1M：4枚以上サポート7〜10点／1m：5枚以上＆4枚以上サポートのインビ以上）
       if (rl >= 2 && r1 === jump(rs, [seq[0]], opp, 1) && rs !== X && rs !== Y) {
-        if (maj) return h.dp(X, 4) >= 15 ? R('4' + X, `パートナーは${T(X)}4枚以上のサポートで7〜10点。こちらは15点以上なので4${SYM[X]}`) || P('パス') : R('3' + X, `パートナーは${T(X)}4枚以上のサポートで7〜10点。最低点なので3${SYM[X]}`) || P('パス');
+        if (maj) return h.dp(X, 4) >= 15 ? R('4' + X, `パートナーは${T(X)}4枚以上のサポートで7〜10点。こちらは15点以上なので4${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス') : R('3' + X, `パートナーは${T(X)}4枚以上のサポートで7〜10点。最低点なので3${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         const gf = rankOf(r1) > rankOf('3' + X);
-        if (isMaj(rs) && h.len[rs] >= 3) return (gf || v >= 14) ? R('4' + rs, `パートナーの${T(rs)}5枚以上にフィットしたので4${SYM[rs]}`) || R('5' + X, 'ゲーム') || P('パス') : R(cheap(rs, seq, opp), `パートナーの${T(rs)}にフィットしたが最低点`) || P('パス');
-        if (gf || v >= 14) return (stop && R('3N', `${T(Y)}のストッパーがあるので3NT`)) || R('5' + X, `${T(X)}のフィットでゲーム`) || P('パス');
-        return R(cheap(X, seq, opp), `最低点なので${T(X)}に戻る`) || P('パス');
+        if (isMaj(rs) && h.len[rs] >= 3) return (gf || v >= 14) ? R('4' + rs, `パートナーの${T(rs)}5枚以上にフィットしたので4${SYM[rs]}`) || R('5' + X, 'ゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス') : R(cheap(rs, seq, opp), `パートナーの${T(rs)}にフィットしたが最低点`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+        if (gf || v >= 14) return (stop && R('3N', `${T(Y)}のストッパーがあるので3NT`)) || R('5' + X, `${T(X)}のフィットでゲーム`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+        return R(cheap(X, seq, opp), `最低点なので${T(X)}に戻る`) || P('そのビッドが言えない（代が高すぎる）のでパス');
       }
       // 2の代のノンジャンプのニュースート（5枚以上のインビ以上）
       if (rl === 2 && r1 === cheap(rs, [seq[0]], opp) && rs !== X && rs !== Y) {
@@ -993,13 +993,13 @@
         if (sup) {
           const dp = h.dp(rs, 5);
           if (dp >= 15) return R(cheap(Y, seq, opp), `パートナーの${T(rs)}に3枚サポートがあり、余裕を持って招待に乗るのでキュービッド（GF）`) || R(game, 'ゲーム');
-          if (dp >= 13.5) return R(game, `パートナーの${T(rs)}に3枚サポートがあり、招待にギリギリ乗るのでゲーム`) || P('パス');
-          return R('3' + rs, `パートナーの${T(rs)}に3枚サポートがあるが弱いので3の代にレイズ`) || P('パス');
+          if (dp >= 13.5) return R(game, `パートナーの${T(rs)}に3枚サポートがあり、招待にギリギリ乗るのでゲーム`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+          return R('3' + rs, `パートナーの${T(rs)}に3枚サポートがあるが弱いので3の代にレイズ`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         }
-        if (stop && h.balanced) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : '2NT'}`) || P('パス');
-        if (h.len[X] >= 6) return R(v >= 15 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), v >= 15 ? `${T(X)}6枚以上で15点以上なのでジャンプしてリビッド（招待）` : `${T(X)}6枚以上なので一番安くリビッド`) || P('パス');
-        if (v >= 15) return R(cheap(Y, seq, opp), '強い手なのでキュービッド（GF）') || P('パス');
-        return R(cheap(X, seq, opp), `${T(X)}をリビッド`) || P('パス');
+        if (stop && h.balanced) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : '2NT'}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+        if (h.len[X] >= 6) return R(v >= 15 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), v >= 15 ? `${T(X)}6枚以上で15点以上なのでジャンプしてリビッド（招待）` : `${T(X)}6枚以上なので一番安くリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+        if (v >= 15) return R(cheap(Y, seq, opp), '強い手なのでキュービッド（GF）') || P('そのビッドが言えない（代が高すぎる）のでパス');
+        return R(cheap(X, seq, opp), `${T(X)}をリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス');
       }
       // 3の代のノンジャンプのニュースート（5枚以上GF）
       if (rl === 3 && r1 === cheap(rs, [seq[0]], opp) && rs !== X && rs !== Y) {
@@ -1061,7 +1061,7 @@
       const L = SUITS.filter(s => s !== Y && s !== X && h.len[s] >= 5).sort((a, b) => h.len[b] - h.len[a])[0];
       if (L && (r = R(cheap(L, seq, opp), `${T(L)}5枚以上なので${callText(cheap(L, seq, opp))}`))) return r;
       const best = SUITS.filter(s => s !== Y).sort((a, b) => (h.len[b] + (b === X ? 1 : 0)) - (h.len[a] + (a === X ? 1 : 0)))[0];
-      return R(cheap(best, seq, opp), `ダブルに応えて、一番長い${T(best)}をビッド`) || { call: 'P', why: 'パス' };
+      return R(cheap(best, seq, opp), `ダブルに応えて、一番長い${T(best)}をビッド`) || { call: 'P', why: 'ダブルに応えるビッドが言えない（代が高すぎる）のでパス' };
     }
     // リオープンの後のオープナー
     function afterReopen(h, seq, opp) {
@@ -1110,27 +1110,27 @@
         const dp = h.dp(X, 5);
         // オープナーのサインオフ＝一番安い切り札。それが2の代なら、3の代へのジャンプはリインビテーション
         const sx = cheap(X, seq.slice(0, 2), opp);
-        if (o2 === sx) return dp >= 13 ? R('4' + X, 'オープナーは弱いが、こちらはゲームフォーシングの強さなので4' + SYM[X]) || P('パス') : P(`オープナーは弱く、一番安い${callText(sx)}でサインオフしたのでパス`);
-        if (o2 === '3' + X && sx && levelOf(sx) === 2) return dp >= 12 ? R('4' + X, `オープナーの3${SYM[X]}（ジャンプ）はリインビテーション。こちらは上の方（ダミーポイント${fmt(dp)}点）なので4${SYM[X]}`) || P('パス') : P(`オープナーの3${SYM[X]}（ジャンプ）はリインビテーション。こちらは下の方なのでパス`);
-        if (isBid(o2) && rankOf(o2) < rankOf('3' + X)) return dp >= 12 ? R('4' + X, `オープナーのリインビテーション。こちらは上の方（ダミーポイント${fmt(dp)}点）なので4${SYM[X]}`) || P('パス') : R('3' + X, `オープナーのリインビテーション。こちらは下の方なので3${SYM[X]}`) || P('パス');
+        if (o2 === sx) return dp >= 13 ? R('4' + X, 'オープナーは弱いが、こちらはゲームフォーシングの強さなので4' + SYM[X]) || P('そのビッドが言えない（代が高すぎる）のでパス') : P(`オープナーは弱く、一番安い${callText(sx)}でサインオフしたのでパス`);
+        if (o2 === '3' + X && sx && levelOf(sx) === 2) return dp >= 12 ? R('4' + X, `オープナーの3${SYM[X]}（ジャンプ）はリインビテーション。こちらは上の方（ダミーポイント${fmt(dp)}点）なので4${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P(`オープナーの3${SYM[X]}（ジャンプ）はリインビテーション。こちらは下の方なのでパス`);
+        if (isBid(o2) && rankOf(o2) < rankOf('3' + X)) return dp >= 12 ? R('4' + X, `オープナーのリインビテーション。こちらは上の方（ダミーポイント${fmt(dp)}点）なので4${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス') : R('3' + X, `オープナーのリインビテーション。こちらは下の方なので3${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         if (o2 === '4' + X) return P('オープナーが招待に乗ったのでパス');
         return null; // コントロール紹介 → スラムの仕組み
       }
       // 自分のキュービッド（1m）の後
       if (r1 === cheap(Y, [seq[0]], opp) && r1[1] === Y && !maj) {
-        if (o2[1] === 'N') return (o2 === '2N' && v >= 13) ? R('3N', 'ゲームの強さがあるので3NT') || P('パス') : P('オープナーがNTを選んだのでパス');
-        if (o2[1] === X) { if (stop && ok('3N', seq, opp)) return R('3N', `${T(Y)}のストッパーがこちらにあるので3NT`); return v >= 13 ? R('5' + X, `ゲームの強さがあるので5${SYM[X]}`) || P('パス') : P('ゲームの強さがないのでパス'); }
+        if (o2[1] === 'N') return (o2 === '2N' && v >= 13) ? R('3N', 'ゲームの強さがあるので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('オープナーがNTを選んだのでパス');
+        if (o2[1] === X) { if (stop && ok('3N', seq, opp)) return R('3N', `${T(Y)}のストッパーがこちらにあるので3NT`); return v >= 13 ? R('5' + X, `ゲームの強さがあるので5${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('ゲームの強さがないのでパス'); }
         return null;
       }
       // 2の代のニュースートの後
       if (levelOf(r1) === 2 && r1[1] !== X && r1[1] !== Y && r1 === cheap(r1[1], [seq[0]], opp)) {
         const Z = r1[1];
-        if (o2 === '3' + Z) return v >= 13 ? R(isMaj(Z) ? '4' + Z : (stop ? '3N' : '5' + Z), 'オープナーのレイズ（弱い）だが、こちらはゲームの強さがあるのでゲーム') || P('パス') : P('オープナーは弱いのでパス');
+        if (o2 === '3' + Z) return v >= 13 ? R(isMaj(Z) ? '4' + Z : (stop ? '3N' : '5' + Z), 'オープナーのレイズ（弱い）だが、こちらはゲームの強さがあるのでゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('オープナーは弱いのでパス');
         if (o2 === cheap(Y, seq.slice(0, 2), opp) && o2[1] === Y) return R(stop ? '3N' : isMaj(Z) ? '4' + Z : '5' + Z, `オープナーのキュービッド（GF）。${stop ? `${T(Y)}のストッパーがあるので3NT` : 'ストッパーがないのでスートのゲーム'}`);
         if (isBid(o2) && levelOf(o2) >= gameLevel(o2[1])) return P('オープナーがゲームを決めたのでパス');
-        if (o2[1] === 'N') return (o2 === '2N' && v >= 13) ? R('3N', 'ゲームの強さがあるので3NT') || P('パス') : P('パス');
-        if (o2[1] === X && h.len[X] >= 2 && v >= 13) return R(maj ? '4' + X : stop ? '3N' : '5' + X, 'ゲームの強さがあるのでゲーム') || P('パス');
-        return v >= 13 ? R(stop ? '3N' : (isMaj(Z) && h.len[Z] >= 6 ? '4' + Z : null), 'ゲームの強さがあるので3NT') || P('パス') : P('インビテーションの強さで、オープナーが招待に乗らなかったのでパス');
+        if (o2[1] === 'N') return (o2 === '2N' && v >= 13) ? R('3N', 'ゲームの強さがあるので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('オープナーのNTに、ゲームの強さがないのでパス');
+        if (o2[1] === X && h.len[X] >= 2 && v >= 13) return R(maj ? '4' + X : stop ? '3N' : '5' + X, 'ゲームの強さがあるのでゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス');
+        return v >= 13 ? R(stop ? '3N' : (isMaj(Z) && h.len[Z] >= 6 ? '4' + Z : null), 'ゲームの強さがあるので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('インビテーションの強さで、オープナーが招待に乗らなかったのでパス');
       }
       // ダブルの後
       if (r1 === 'X' && isBid(o2)) {
@@ -1141,32 +1141,32 @@
         // 2の代以上で両メジャーが残っていたダブル：オープナーの選んだメジャーがなければ、もう一方の5枚以上を示す
         const other = U.find(x => x !== M);
         if (U.length === 2 && U.includes(M) && h.len[M] < 4 && other && h.len[other] >= 5) {
-          if (v + pMin >= 25 || h.len[other] >= 6) return R('4' + other, `オープナーの${T(M)}にはフィットしない。${T(other)}${h.len[other]}枚でゲーム`) || P('パス');
-          return R(cheap(other, seq, opp), `オープナーの${T(M)}にはフィットしない。${T(other)}5枚以上を示す`) || P('パス');
+          if (v + pMin >= 25 || h.len[other] >= 6) return R('4' + other, `オープナーの${T(M)}にはフィットしない。${T(other)}${h.len[other]}枚でゲーム`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+          return R(cheap(other, seq, opp), `オープナーの${T(M)}にはフィットしない。${T(other)}5枚以上を示す`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         }
         if (!U.includes(M) && M !== 'N' && levelOf(o2) < gameLevel(M) && v + pMin >= 25) {
-          if (isMaj(M) && h.len[M] >= 2) return R('4' + M, `オープナー（${pMin}点以上）とでゲームの点数があり、${T(M)}にフィットするので4${SYM[M]}`) || P('パス');
-          if (stop) return R('3N', `オープナー（${pMin}点以上）とでゲームの点数があり、${T(Y)}のストッパーがあるので3NT`) || R('5' + M, 'ゲーム') || P('パス');
-          if (h.len[M] >= 3) return R('5' + M, `ゲームの点数があるので5${SYM[M]}`) || P('パス');
+          if (isMaj(M) && h.len[M] >= 2) return R('4' + M, `オープナー（${pMin}点以上）とでゲームの点数があり、${T(M)}にフィットするので4${SYM[M]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+          if (stop) return R('3N', `オープナー（${pMin}点以上）とでゲームの点数があり、${T(Y)}のストッパーがあるので3NT`) || R('5' + M, 'ゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス');
+          if (h.len[M] >= 3) return R('5' + M, `ゲームの点数があるので5${SYM[M]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         }
         if (U.includes(M) && h.len[M] >= 4) {
           const dp = h.dp(M, 4), lv = levelOf(o2), jumped = o2 !== cheap(M, seq.slice(0, 2), opp);
           if (lv >= 4) return P('オープナーがゲームを決めたのでパス');
-          if (jumped) return dp >= 8 ? R('4' + M, `オープナーのジャンプレイズ（15〜17点）に対して8点以上なので4${SYM[M]}`) || P('パス') : P('オープナーのジャンプレイズの招待を断ってパス');
-          if (dp >= 13) return R('4' + M, `${T(M)}のフィットでゲームの強さがあるので4${SYM[M]}`) || P('パス');
-          if (dp >= 11 && lv <= 2) return R('3' + M, `${T(M)}のフィットで招待の強さなので3${SYM[M]}`) || P('パス');
+          if (jumped) return dp >= 8 ? R('4' + M, `オープナーのジャンプレイズ（15〜17点）に対して8点以上なので4${SYM[M]}`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('オープナーのジャンプレイズの招待を断ってパス');
+          if (dp >= 13) return R('4' + M, `${T(M)}のフィットでゲームの強さがあるので4${SYM[M]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+          if (dp >= 11 && lv <= 2) return R('3' + M, `${T(M)}のフィットで招待の強さなので3${SYM[M]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
           return P(`${T(M)}のフィットだがゲームの強さがないのでパス`);
         }
-        if (M === 'N') { if (levelOf(o2) >= 3) return P('オープナーがゲームを決めたのでパス'); return v >= 13 ? R('3N', 'ゲームの強さがあるので3NT') || P('パス') : (v >= 11 ? R('2N', '招待の強さなので2NT') || P('パス') : P('パス')); }
+        if (M === 'N') { if (levelOf(o2) >= 3) return P('オープナーがゲームを決めたのでパス'); return v >= 13 ? R('3N', 'ゲームの強さがあるので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : (v >= 11 ? R('2N', '招待の強さなので2NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('オープナーのNTに、招待の強さがないのでパス')); }
         if (v >= 13) return R(stop ? '3N' : (h.len[M] >= 3 && levelOf(o2) < gameLevel(M) ? gameCall(M) : null), 'ゲームの強さがあるのでゲーム') || null;
-        if (v >= 11 && h.len[M] >= 3 && levelOf(o2) === 2) return R('3' + M, `${T(M)}のサポートがあり招待の強さなので3${SYM[M]}`) || P('パス');
+        if (v >= 11 && h.len[M] >= 3 && levelOf(o2) === 2) return R('3' + M, `${T(M)}のサポートがあり招待の強さなので3${SYM[M]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
         return P('ゲームの強さがないのでパス');
       }
       // NTの応答の後
       if (/^[12]N$/.test(r1)) {
-        if (o2 === '2N') return v >= 9.5 ? R('3N', '招待の上の方なので3NT') || P('パス') : P('招待の下の方なのでパス');
+        if (o2 === '2N') return v >= 9.5 ? R('3N', '招待の上の方なので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('招待の下の方なのでパス');
         if (o2 === '3N') return P('オープナーがゲームを決めたのでパス');
-        return P('パス');
+        return null; // ほかのリビッドは汎用判断に任せる
       }
       // シングルレイズ・ジャンプしたニュースートの後など
       if (isBid(o2) && levelOf(o2) >= gameLevel(o2[1])) return P('オープナーがゲームを決めたのでパス');
@@ -1303,11 +1303,11 @@
       if (n !== 2) return null;
       if (r1 === 'XX') return P('パートナーのリダブル（インビテーション以上）。敵の動きを待ってパス');
       if (isBid(r1) && r1[0] === '2' && twoOne(X, r1[1]) && r1[1] !== X) return P('パートナーの2/1はto play（6枚以上・インビ未満）なのでパス');
-      if (r1 === '2N' && !isMaj(X)) return v >= 19 ? R('5' + X, '強いのでゲーム') || P('パス') : R('3' + X, `パートナーの2NTはプリエンプティブ・レイズなので3${SYM[X]}`) || P('パス');
-      if (r1 === '3' + X) return v >= 14 ? (h.balanced ? R('3N', '招待を受けて3NT') : R('5' + X, '招待を受けて5' + SYM[X])) || P('パス') : P('招待を断ってパス');
-      if (r1 === jsOf(X)) return h.balanced ? R('3N', `パートナーは${T(X)}5枚以上のサポートでGF。バランスハンドなので3NT`) || R('5' + X, 'ゲーム') : R('5' + X, `パートナーは${T(X)}5枚以上のサポートでGF。5${SYM[X]}`) || P('パス');
-      if (r1 === '2' + X) return v >= 18 ? (h.balanced ? R('3N', 'シングルレイズに対して強いので3NT') : R('3' + X, '強いので招待')) || P('パス') : P('シングルレイズに対してゲームの点数がないのでパス');
-      if (r1 === '1N') { if (v >= 19) return R('3N', '1NT（6〜9点）に対して強いので3NT') || P('パス'); if (v >= 17) return R('2N', '1NT（6〜9点）に対して招待') || P('パス'); if (h.len[X] >= 6) return R(cheapest(X, seq), `${T(X)}6枚以上なのでリビッド`) || P('パス'); return P('1NT（6〜9点）でゲームの可能性が低いのでパス'); }
+      if (r1 === '2N' && !isMaj(X)) return v >= 19 ? R('5' + X, '強いのでゲーム') || P('そのビッドが言えない（代が高すぎる）のでパス') : R('3' + X, `パートナーの2NTはプリエンプティブ・レイズなので3${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+      if (r1 === '3' + X) return v >= 14 ? (h.balanced ? R('3N', '招待を受けて3NT') : R('5' + X, '招待を受けて5' + SYM[X])) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('招待を断ってパス');
+      if (r1 === jsOf(X)) return h.balanced ? R('3N', `パートナーは${T(X)}5枚以上のサポートでGF。バランスハンドなので3NT`) || R('5' + X, 'ゲーム') : R('5' + X, `パートナーは${T(X)}5枚以上のサポートでGF。5${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+      if (r1 === '2' + X) return v >= 18 ? (h.balanced ? R('3N', 'シングルレイズに対して強いので3NT') : R('3' + X, '強いので招待')) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('シングルレイズに対してゲームの点数がないのでパス');
+      if (r1 === '1N') { if (v >= 19) return R('3N', '1NT（6〜9点）に対して強いので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス'); if (v >= 17) return R('2N', '1NT（6〜9点）に対して招待') || P('そのビッドが言えない（代が高すぎる）のでパス'); if (h.len[X] >= 6) return R(cheapest(X, seq), `${T(X)}6枚以上なのでリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス'); return P('1NT（6〜9点）でゲームの可能性が低いのでパス'); }
       return null;
     }
     return { resp, freeAfter, later };
@@ -1358,7 +1358,7 @@
       // マイナーなど：ノンジャンプ＝8点以下、ジャンプ＝インビ
       const L = SUITS.filter(s => s !== Y).sort((a, b) => h.len[b] - h.len[a] || (isMaj(b) ? 1 : 0) - (isMaj(a) ? 1 : 0) || rankOf(cheapOf(a) || '7N') - rankOf(cheapOf(b) || '7N'))[0];
       if (v >= 9 && jumpOf(L, 1) && levelOf(jumpOf(L, 1)) < gameLevel(L) && !(!isMaj(L) && levelOf(jumpOf(L, 1)) >= 4) && (r = B(jumpOf(L, 1), `${T(L)}${h.len[L]}枚・9〜11点なのでジャンプの${callText(jumpOf(L, 1))}（インビテーション）`))) return r;
-      return B(cheapOf(L), `${T(L)}${h.len[L]}枚。8点以下なのでノンジャンプの${callText(cheapOf(L))}（パートナーのダブルにはパスしない）`) || { call: 'P', why: 'パス' };
+      return B(cheapOf(L), `${T(L)}${h.len[L]}枚。8点以下なのでノンジャンプの${callText(cheapOf(L))}（パートナーのダブルにはパスしない）`) || { call: 'P', why: 'ビッドできる代がないのでパス' };
     }
     // ビッド-ダブル-ビッドで回ってきた4番手：8点以上で4枚以上のスート（敵のスート以外）、なければNT。
     //   GFはキュービッド、ジャンプはインビ。1m-(X)-2m のダブル＝両メジャー4-4以上、1M-(X)-2M のダブル＝両マイナー4-4以上
@@ -1403,10 +1403,10 @@
       if (isBid(reply) && isMaj(reply[1]) && h.len[reply[1]] >= 4) {
         const M = reply[1];
         if (inv44) return B('3' + M, `パートナーの${T(M)}4枚にフィット。メジャー4-4のインビテーションなので3${SYM[M]}（これ以外はGF）`) || B('4' + M, 'ゲーム');
-        return B('4' + M, `パートナーの${T(M)}4枚にフィットし、ゲームフォーシングの強さなので4${SYM[M]}`) || { call: 'P', why: 'パス' };
+        return B('4' + M, `パートナーの${T(M)}4枚にフィットし、ゲームフォーシングの強さなので4${SYM[M]}`) || { call: 'P', why: 'すでにゲーム以上なのでパス' };
       }
       if (inv44) return { call: 'P', why: 'パートナーに4枚メジャーがない。インビテーションの強さなのでパス' };
-      return B('3N', 'ゲームフォーシングの強さなので3NT') || { call: 'P', why: 'パス' };
+      return B('3N', 'ゲームフォーシングの強さなので3NT') || { call: 'P', why: 'すでにゲーム以上なのでパス' };
     }
     // ダブルした側のリビッド（パートナーがキュービッド以外）：基本はパス。インビには答える。
     //   動き直す＝ストロングテイクアウト（18点以上）：NT（ノンジャンプ18〜20、ジャンプ21以上）、レイズ（16〜18はノンジャンプ、19〜21はジャンプ。
@@ -1424,7 +1424,7 @@
       // パートナーのインビテーションに答える
       if (as === 'N') {
         if (adv === '3N') return P('パートナーがゲームを決めたのでパス');
-        if (adv === '2N') return v >= 14 ? B('3N', '2NT（11〜12点）の招待を受けて3NT') || P('パス') : P('2NT（11〜12点）の招待を断ってパス');
+        if (adv === '2N') return v >= 14 ? B('3N', '2NT（11〜12点）の招待を受けて3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('2NT（11〜12点）の招待を断ってパス');
         if (v >= 16.5 && (r = B('3N', `パートナーの1NT（8〜10点）に対して強い（${fmt(v)}点）ので3NT`))) return r;
         if (v >= 15 && (r = B('2N', 'パートナーの1NT（8〜10点）に対して招待'))) return r;
         return P('パートナーの1NTでよいのでパス');
@@ -1433,8 +1433,8 @@
       if (jumpN >= 1) {
         const sup = h.len[as];
         if (isMaj(as)) {
-          if ((sup >= 4 || (jumpN >= 2 && sup >= 3)) && v >= 14) return B('4' + as, `パートナーの${T(as)}のジャンプ（インビ）に、${sup}枚のサポートと14点以上で4${SYM[as]}`) || P('パス');
-          if (sup < 3 && v >= 15 && h.stopper(Y)) return B('3N', `パートナーの招待に、${T(as)}のサポートはないがストッパーがあり15点以上なので3NT`) || P('パス');
+          if ((sup >= 4 || (jumpN >= 2 && sup >= 3)) && v >= 14) return B('4' + as, `パートナーの${T(as)}のジャンプ（インビ）に、${sup}枚のサポートと14点以上で4${SYM[as]}`) || P('そのビッドが言えない（代が高すぎる）のでパス');
+          if (sup < 3 && v >= 15 && h.stopper(Y)) return B('3N', `パートナーの招待に、${T(as)}のサポートはないがストッパーがあり15点以上なので3NT`) || P('そのビッドが言えない（代が高すぎる）のでパス');
           return P(`パートナーの${T(as)}のジャンプ（インビ）を断ってパス`);
         }
         if (v >= 15 && h.stopper(Y) && (r = B('3N', `パートナーのマイナーのジャンプ（インビ）に、ストッパーがあり15点以上なので3NT`))) return r;
@@ -1663,7 +1663,7 @@
         const M = ans[1];
         if (L[M] >= 3 && p >= 12 && levelOf(ans) < 4) return B('4' + M, 'ゲームの強さがありフィットしたのでゲーム');
         if (L[M] >= 3 && p >= 10 && ans[0] === '2') return B('3' + M, '3枚のサポートで招待');
-        return { call: 'P', why: 'パス' };
+        return { call: 'P', why: 'ゲーム・招待の強さかフィットがないのでパス' };
       }
       if (ov === '2D' && adv === '2N') {
         const est = ans === '3C' ? 8 : (ans === '3D' || ans === '3H') ? 11 : 14;
@@ -1683,7 +1683,7 @@
         if (p + (max ? 13 : 9) >= 25 && SUITS.every(s => s === M || s === m || h.stopper(s)) && (r = B('3N', 'ストッパーがありゲームの強さがあるので3NT'))) return r;
         if (!max) return { call: 'P', why: 'ミニマムなのでパス' };
         const c = '4' + m;
-        return B(c, `${T(m)}で止める`) || { call: 'P', why: 'パス' };
+        return B(c, `${T(m)}で止める`) || { call: 'P', why: `${T(m)}で止める代がないのでパス` };
       }
       return null;
     }
@@ -1850,8 +1850,8 @@
       if (rs && isMaj(rs) && L[rs] >= 4 && (r = B(cheapOf(rs), `競り合いたいのは${T(rs)}（4枚のサポート）`))) return r;
       if (L[O] >= 6) { if (rr[1] === O) return { call: 'P', why: `${T(O)}で競り合いたかったのでパス` }; if (r = B(cheapOf(O), `${T(O)}で競り合う`)) return r; }
       const Z = SUITS.filter(s => s !== O && s !== Y && L[s] >= 5)[0];
-      if (Z) { if (rr[1] === Z) return { call: 'P', why: 'パス' }; if (r = B(cheapOf(Z), `${T(Z)}で競り合う`)) return r; }
-      return { call: 'P', why: 'パス' };
+      if (Z) { if (rr[1] === Z) return { call: 'P', why: `${T(Z)}で競り合いたかったのでパス` }; if (r = B(cheapOf(Z), `${T(Z)}で競り合う`)) return r; }
+      return { call: 'P', why: '競り合えるスート（サポート・6枚・5-5のもう一方）がないのでパス' };
     }
     return { ctx, opener, responder, opener2 };
   })();
@@ -3596,7 +3596,7 @@
   R('1D 1N', '2C', h => h.len.C >= 4, null, 'クラブ4枚以上なので2♣');
   R('1m 1N', '2m', (h, c) => h.len[c.b.m] >= 6, null, 'マイナー6枚以上なので2マイナー');
   R('1m 1N', '3N', h => h.adj >= 18, { hcp: [18, 21] }, '18点以上の強い手で、ジャンプシフト・リバースで示すスートがないので、1NTにパスせず3NT');
-  R('1m 1N', 'P', () => true, null, 'パス');
+  R('1m 1N', 'P', () => true, null, 'ほかのリビッドに当てはまらない（ゲームの見込みも、示したいスートもない）のでパス');
   R('1m 2N', '3N', h => h.hcp >= 13, null, '招待を受けて3NT');
   R('1m 2N', '3m', (h, c) => h.len[c.b.m] >= 6, null, '最低点でマイナーが長いので3マイナー');
   R('1m 2N', 'P', () => true, null, '最低点なのでパス');
@@ -4723,7 +4723,7 @@
       const six = '6' + T;
       if (legal(six, seq)) return { call: six, why: `全スートにコントロールがあり、やる気も十分（${motTxt}）だが4NTが使えないので${callText(six)}` };
     }
-    const signoff = why => legal(G, seq) ? { call: G, why } : P(why.replace(/[^、]*で止める$/, 'パス'));
+    const signoff = why => legal(G, seq) ? { call: G, why } : P(why.replace(/ので[^、]*で止める$/, 'のでパス（すでにゲーム以上）'));
     if (hole) return signoff(`${JA_SUIT[hole]}に2人ともコントロールがないと分かったので${callText(G)}で止める`);
     if (mot === 0) return signoff(`スラムへのやる気がない（${motTxt}）ので${callText(G)}で止める`);
     const ch = cheapest(T, seq);
@@ -4894,7 +4894,7 @@
     cands.push(cheapest('N', seq));
     for (const s of ['C', 'D', 'H', 'S']) if (h.len[s] >= 4) cands.push(cheapest(s, seq));
     const r = pick(cands.filter(Boolean), 'フォーシングなので、一番自然で安いビッド');
-    return r || { call: 'P', why: 'パス' };
+    return r || { call: 'P', why: '言える自然なビッドがないのでパス' };
   }
   function cheapest(strain, seq) {
     for (let lv = 1; lv <= 7; lv++) { const c = lv + strain; if (legal(c, seq)) return c; }
@@ -5098,7 +5098,7 @@
             else if (k === 9 && cueC(auction[i0 + 3]) && /^3[HS]$/.test(auction[i0 + 7])) x = TOX.doublerAfterInvite(hh, auction[i0 + 7][1]);
           } catch (e) { x = null; }
           if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'tox' };
-          if (k >= 4) return { call: 'P', why: 'テイクアウトダブルの後の流れ（まだ決めていないところ）：パス', source: 'rule', ruleId: 'tox' };
+          // ここで決まらない流れは、下の競り合いの判断（LATE）に任せる
         }
       }
       // 敵の1NTオープン（マルチランディー）・4Mのオープン（4NT＝テイクアウト）：敵がその後パスしている間
@@ -5197,7 +5197,7 @@
           let x = null;
           try { x = ADV.pick(evaluate(hand), info, okA, cheapOf); } catch (e) { x = null; }
           if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'adv' };
-          return { call: 'P', why: '4番手：パス', source: 'rule', ruleId: 'adv' };
+          // 決まらなければ、下の競り合いの判断（LATE）に任せる
         }
       }
       // 自分たちの1の代のスートのオープン → 敵のテイクアウトダブル → その後は敵がずっとパス
@@ -5357,15 +5357,19 @@
           //   パス-パスで回ってきたらバランシング（上の判断）
           const opp1 = auction.find(c => isBid(c)), lastB = [...auction].reverse().find(c => isBid(c));
           const n0 = auction.length, rhoBid = isBid(auction[n0 - 1]) && !mineSideAt(n0 - 1);
-          if (opp1 && /^1[CDHS]$/.test(opp1) && lastB && rhoBid) {
-            const okA = c => legalInAuction(c, auction, dealer) && !(c === 'X' && (levelOf(lastB) >= 3 || lastB[1] === 'N'));
+          //   敵のオープンが1の代のスートでないとき・パスで回ってきたとき（3の代以上など）も同じ判断にする
+          const oSuits = oppSuitsOf().filter(t => t !== 'N');
+          const O0 = opp1 && opp1[1] !== 'N' ? opp1[1] : oSuits[0];
+          if (lastB && O0) {
+            const okA = c => legalInAuction(c, auction, dealer) && !(c === 'X' && (!rhoBid || levelOf(lastB) >= 3 || lastB[1] === 'N'));
             const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (legalInAuction(lv2 + s, auction, dealer)) return lv2 + s; return null; };
             let x = null;
-            try { x = FOURTH.pick(evaluate(hand), opp1[1], lastB, okA, cheapOf, oppSuitsOf().filter(t => t !== 'N')); } catch (e) { x = null; }
+            try { x = FOURTH.pick(evaluate(hand), O0, lastB, okA, cheapOf, oSuits.length ? oSuits : [O0]); } catch (e) { x = null; }
             if (x && x.call !== 'P' && okA(x.call)) return { call: x.call, why: '2回目以降（通常と同じ判断）：' + x.why, source: 'rule', ruleId: 'fourth' };
             if (x) return { call: 'P', why: '2回目以降（通常と同じ判断）：' + x.why.replace(/^4番手：/, ''), source: 'rule', ruleId: 'competitive' };
           }
-          return { call: 'P', why: '敵がオープンした後の2回目以降：ビッドする形・強さがないのでパス', source: 'rule', ruleId: 'competitive' };
+          // 敵がNTだけをビッドしているときなど：自分の長いスート・点数で判断（汎用の競り合いの判断）
+          compLate = { oppSuits: oSuits, oppOpened: true };
         }
       }
     }
@@ -5471,7 +5475,7 @@
             const s2 = auction[o + 6][1];
             if (h.len.H >= 4 && h.rawHcp >= 15 && s2 !== 'H' && okA('5H')) x = { call: '5H', why: '6♥への招待の4NTだったので5♥に戻す' };
             else if (h.len[s2] >= 4) x = { call: 'P', why: 'パートナーが選んだスートでよいのでパス' };
-            else { const m = ['C', 'D'].find(t => t !== s2 && h.len[t] >= 5 && okA('5' + t)); x = m ? { call: '5' + m, why: `自分の${JA_SUIT[m]}に直す` } : { call: 'P', why: 'パス' }; }
+            else { const m = ['C', 'D'].find(t => t !== s2 && h.len[t] >= 5 && okA('5' + t)); x = m ? { call: '5' + m, why: `自分の${JA_SUIT[m]}に直す` } : { call: 'P', why: '直す長いスートがないのでパス' }; }
           }
         }
       } catch (e) { x = null; }
@@ -5486,7 +5490,8 @@
       if (XRESP.freeAfter(seq)) return pipeline();
       const x = XRESP.later(h, seq);
       if (x) return { ...x, source: 'rule', ruleId: 'xresp' };
-      return { call: 'P', why: 'テイクアウトダブルの後の流れ：パス', source: 'rule', ruleId: 'xresp' };
+      // 決まらない流れは、ルール表・汎用判断で決める
+      return pipeline();
     }
     // 1m-(1x)-1M のように1の代のニュースートで応答した後は、フリーランの1Mレスポンスと同じ（NTは敵のスートのストッパーが必要）
     const compFree = compOpp && seq.length >= 2 && isBid(seq[1]) && levelOf(seq[1]) === 1 && seq[1][1] !== 'N' && seq[1][1] !== compOpp.s;
@@ -5527,7 +5532,7 @@
           const s2 = seq[2][1];
           if (O === 'H' && M === 'S' && h.len.H >= 3 && s2 !== 'H') x = { call: '5H', why: '6♥への招待の4NTだったので5♥に戻す' };
           else if (h.len[s2] >= 4) x = { call: 'P', why: 'パートナーが選んだスートでよいのでパス' };
-          else { const m = SUITS.filter(t => t !== M && t !== s2 && h.len[t] >= 5 && legalInAuction('5' + t, auction, dealer))[0]; x = m ? { call: '5' + m, why: `自分の${JA_SUIT[m]}に直す` } : { call: 'P', why: 'パス' }; }
+          else { const m = SUITS.filter(t => t !== M && t !== s2 && h.len[t] >= 5 && legalInAuction('5' + t, auction, dealer))[0]; x = m ? { call: '5' + m, why: `自分の${JA_SUIT[m]}に直す` } : { call: 'P', why: '直す長いスートがないのでパス' }; }
         }
       } catch (e) { x = null; }
       if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'fn' };
