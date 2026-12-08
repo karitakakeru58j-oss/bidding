@@ -327,6 +327,39 @@
     return { call: 'P', why: `${TYPE_JA[cand.type]}の候補（${callText(cand.call)}）だが、${ptxt}で介入する確率${Math.round(p * 100)}%なのでパス`, cand, params, p };
   }
 
+  // 2番手と同じ基準のスートのオーバーコール（4番手・遅れて入るときなど、敵が2つ以上のスートをビッドした後でも使う）
+  //   open＝敵のオープン、after＝最後の敵のビッド（この上でビッドする）、excl＝敵がビッドしたスート
+  //   候補の作り方（ウィーク・5枚以上・代ごとの点数の下限）と、介入する確率の式は2番手（decide）と同じ。3の代以上のノンジャンプは扱わない
+  function suitOvercall(hand, open, after, excl) {
+    const h = evaluate(hand);
+    const s = SUITS.filter(t => !excl.includes(t)).sort((a, b) => h.len[b] - h.len[a] || STR.indexOf(b) - STR.indexOf(a))[0];
+    if (!s) return null;
+    let cand = null;
+    const strongShape = h.top3(s) >= 2 && (SUITS.some(t => h.len[t] === 0) || SUITS.filter(t => t !== s).some(t => h.len[t] >= 5));
+    if (h.len[s] >= 6 && h.rawHcp <= 9 && !strongShape) {
+      const c1 = cheapest(s, after);
+      const jump = (h.len[s] >= 7 ? 3 : Number(c1[0]) + 1) + s;
+      if (Number(jump[0]) <= 3 && rankOf(jump) > rankOf(after)) cand = { type: 'weak', call: jump, suit: s };
+    }
+    if (!cand) {
+      if (h.len[s] < 5) return null;
+      const call = cheapest(s, after), lv = Number(call[0]);
+      if (lv >= 3) return null;
+      if (lv === 1 && (h.adjNoLen < 5.5 || h.adjNoLen >= 18)) return null;
+      if (lv === 2 && (h.adjNoLen < 7.5 || h.adjNoLen >= 18)) return null;
+      if (lv === 2 && h.len[s] === 5 && h.adjNoLen < 12) return null;
+      cand = { type: lv === 1 ? (s === 'D' ? '1D' : '1M') : (isMaj(s) ? '2M' : '2m'), call, suit: s };
+    }
+    const params = estimate(hand, open, cand);
+    const m4 = cand.type === 'weak' && unbidMajor4(hand, open, cand.call);
+    const p = probability(cand.type, params, m4);
+    const ptxt = PARAMS.map(k => `${PARAM_JA[k]}${params[k].toFixed(1)}`).join('・');
+    if (p >= 0.5 && cand.type === '2M' && hand[cand.suit].length === 5 && params.game + params.compete < 4)
+      return { call: 'P', why: `2Mの候補（${callText(cand.call)}）だが、5枚の2Mはゲームの可能性か競り合いが十分ある手だけ（${ptxt}）なのでパス`, cand, params, p };
+    if (p >= 0.5) return { call: cand.call, why: `${TYPE_JA[cand.type]}の候補（${ptxt}）。介入する確率${Math.round(p * 100)}%なので${callText(cand.call)}（2番手と同じ基準）`, cand, params, p };
+    return { call: 'P', why: `${TYPE_JA[cand.type]}の候補（${callText(cand.call)}）だが、${ptxt}で介入する確率${Math.round(p * 100)}%なのでパス（2番手と同じ基準）`, cand, params, p };
+  }
+
   // 分析：種類ごとにどのパラメータを重視しているか
   function analysis() {
     const m = MODEL || train([]);
@@ -338,7 +371,7 @@
     });
   }
 
-  const api = { oppHonors, doubleShape, doubleProb, get doubleModel() { return MODEL ? MODEL.dbl : trainDouble([]); }, unbidMajor4, ntOvercall, preemptOf, RATED, TYPES, TYPE_JA, PARAMS, PARAM_JA, candidate, features, heuristic, estimate, probability, decide, train, analysis, get model() { return MODEL; } };
+  const api = { oppHonors, doubleShape, doubleProb, get doubleModel() { return MODEL ? MODEL.dbl : trainDouble([]); }, unbidMajor4, ntOvercall, preemptOf, RATED, TYPES, TYPE_JA, PARAMS, PARAM_JA, candidate, suitOvercall, features, heuristic, estimate, probability, decide, train, analysis, get model() { return MODEL; } };
   E.overcall = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

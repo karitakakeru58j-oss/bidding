@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.1';
+  const ENGINE_VERSION = '0.38.2';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1344,7 +1344,7 @@
           if (n >= 6 && v >= 6 && v < 11 && (r = B('4' + M, `${T(M)}6枚以上・6〜10点なので4${SYM[M]}`))) return r;
           if (v >= 9 && v < 12 && jumpOf(M, 1) && levelOf(jumpOf(M, 1)) < 4 && (r = B(jumpOf(M, 1), `${T(M)}${n}枚・9〜11点なのでジャンプの${callText(jumpOf(M, 1))}（インビテーション）`))) return r;
           if (v >= 10 && v < 12 && n >= 5 && (r = B('4' + M, `${T(M)}${n}枚・10〜11点。ジャンプは4${SYM[M]}（ゲーム）になるので4${SYM[M]}`))) return r;
-          if (v < 12 && (r = B(c, `${T(M)}${n}枚。ジャンプすると4の代になるのでノンジャンプの${callText(c)}`))) return r;
+          if (v >= 9 && v < 12 && (r = B(c, `${T(M)}${n}枚。ジャンプすると4の代になるのでノンジャンプの${callText(c)}`))) return r;
           if (v < 9 && (r = B(c, `${T(M)}${n}枚・8点以下なのでノンジャンプの${callText(c)}`))) return r;
         }
       }
@@ -2033,30 +2033,32 @@
   //   2NT＝アンビッドの2スートの5-5以上で、弱い手（10点以下）か18点以上の強い手
   const FOURTH = (() => {
     const T = s => JA_SUIT[s];
-    function pick(h, O, R, ok, cheapOf) {
+    // oppSuits：敵がビッドしたスート（省略時はオープンと応答のスート）
+    function pick(h, O, R, ok, cheapOf, oppSuits) {
       const B = (call, why) => call && ok(call) ? { call, why } : null;
       const raw = h.rawHcp, a = h.adjNoLen;
       const rS = isBid(R) && R[1] !== 'N' ? R[1] : null;
-      const unbid = SUITS.filter(s => s !== O && s !== rS);
+      const opp = oppSuits || [O, rS].filter(Boolean);
+      const unbid = SUITS.filter(s => !opp.includes(s));
       let r;
       if (unbid.length === 2 && unbid.every(s => h.len[s] >= 5) && (raw <= 10 || raw >= 18) && raw >= 5
         && (r = B('2N', `アンビッドの${T(unbid[0])}と${T(unbid[1])}の5-5以上で、${raw >= 18 ? '18点以上の強い手（テイクアウト・ダブルからではフィットが見つけにくい）' : '弱い手'}なので2NT`))) return r;
       if (raw >= 15 && raw <= 18 && SUITS.every(s => h.len[s] >= 2) && (r = B('1N', `15〜18点（${raw}点）なので1NT（点数を示す${h.stopper(O) ? `。${T(O)}のストッパーもある` : ''}）`))) return r;
-      const cands = unbid.filter(s => h.len[s] >= 5).sort((p, q) => h.len[q] - h.len[p] || (rankOf('1' + q) - rankOf('1' + p)));
+      // スートのオーバーコール：2番手と同じ基準（overcall.js の候補と介入する確率。ウィークのジャンプも同じ）
+      const lastOpp = isBid(R) ? R : '1' + O;
+      const oc = api.overcall && api.overcall.suitOvercall ? api.overcall.suitOvercall(h.hand, '1' + O, lastOpp, opp) : null;
+      if (oc && oc.call !== 'P' && (r = B(oc.call, oc.why))) return r;
+      // 3の代（2番手の基準で扱わないノンジャンプ）：良い6枚以上（AKQのうち2枚以上）で補正込み13点以上
+      const cands = unbid.filter(s => h.len[s] >= 6).sort((p, q) => h.len[q] - h.len[p] || (rankOf('1' + q) - rankOf('1' + p)));
       for (const s of cands) {
         const c = cheapOf(s);
-        if (!c) continue;
-        if (levelOf(c) === 1 && a >= 8 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で8点以上なので${callText(c)}（ナチュラル）`))) return r;
-        // 2の代：6枚以上なら11点以上。5枚はAKQのうち2枚以上の良いスートで13点以上（敵が2人ともビッドしているので危ない）
-        if (levelOf(c) === 2 && h.len[s] >= 6 && a >= 11 && raw < 18 && (r = B(c, `${T(s)}${h.len[s]}枚で11点以上なので${callText(c)}（ナチュラル）`))) return r;
-        if (levelOf(c) === 2 && h.len[s] === 5 && h.top3(s) >= 2 && a >= 13 && raw < 18 && (r = B(c, `${T(s)}の良い5枚で13点以上なので${callText(c)}（ナチュラル。5枚・11点くらいでは2の代でビッドしない）`))) return r;
-        // 3の代：良い6枚以上（AKQのうち2枚以上）で補正込み13点以上
-        if (levelOf(c) === 3 && h.len[s] >= 6 && h.top3(s) >= 2 && h.adj >= 13 && raw < 18 && (r = B(c, `${T(s)}の良い${h.len[s]}枚で強いので${callText(c)}（ナチュラル）`))) return r;
+        if (c && levelOf(c) === 3 && h.top3(s) >= 2 && h.adj >= 13 && raw < 18 && (r = B(c, `${T(s)}の良い${h.len[s]}枚で強いので${callText(c)}（ナチュラル）`))) return r;
       }
-      const xOk = unbid.length === 2 ? unbid.every(s => h.len[s] >= 4) : unbid.filter(isMaj).every(s => h.len[s] >= 4) && unbid.every(s => h.len[s] >= 3);
+      // テイクアウト・ダブルはアンビッドのスートが2つ以上のときだけ（敵が3スートを示した後のダブルはしない）
+      const xOk = unbid.length >= 2 && (unbid.length === 2 ? unbid.every(s => h.len[s] >= 4) : unbid.filter(isMaj).every(s => h.len[s] >= 4) && unbid.every(s => h.len[s] >= 3));
       if (xOk && raw >= 12 && (r = B('X', `アンビッドのスート（${unbid.map(T).join('・')}）を持っていて12点以上なのでテイクアウト・ダブル`))) return r;
-      if (raw >= 18 && (r = B('X', `18点以上の強い手なので、まずダブル`))) return r;
-      return { call: 'P', why: '4番手：ビッドできる形・強さがないのでパス' };
+      if (raw >= 18 && unbid.length >= 2 && (r = B('X', `18点以上の強い手なので、まずダブル`))) return r;
+      return { call: 'P', why: oc && oc.call === 'P' ? '4番手：' + oc.why : '4番手：ビッドできる形・強さがないのでパス' };
     }
     // パートナー（最初にパスした手）の答え
     function advance(h, O, R, our, ok, cheapOf) {
@@ -5293,7 +5295,9 @@
               const okA = c => legalInAuction(c, auction, dealer);
               const cheapOf = s => { for (let lv = 1; lv <= 7; lv++) if (okA(lv + s)) return lv + s; return null; };
               // 流れてきたコントラクトへのダブルは9〜11点くらい：ふつうのテイクアウトダブル（12点以上）より2点少ないとして考える
-              const hh = evaluate(hand); hh.adj -= 2; hh.hcp -= 2; hh.adjNoLen -= 2;
+              //   敵のビッドの直後のダブル（パスした手が2回目以降に入ったときなど）はふつうのテイクアウトダブルなので引かない
+              const directX = bi === n - 3;
+              const hh = evaluate(hand); if (!directX) { hh.adj -= 2; hh.hcp -= 2; hh.adjNoLen -= 2; }
               // 敵が人工的なビッドで示したスート（マルチランディーの2♣の♥など）は、自分のスートとして選ばない
               const oppShown = auction.flatMap((c, i) => (SEATS[(d + i) % 4] === 'E' || SEATS[(d + i) % 4] === 'W') ? shownSuits(auction, dealer, i) : []).filter(t => t !== b[1]);
               //   ただし一度パスした手は、敵のスートでも6枚以上ならナチュラルに言える（強いキュービッドとは取られない）
@@ -5313,12 +5317,12 @@
               try { x = TOX.advance(hh, b[1], okA, cheapOf); } catch (e) { x = null; }
               // バランシングのダブル（8〜9点くらいから）には、15点（HCP）なければゲームにしない
               const raw0 = evaluate(hand).rawHcp;
-              if (x && isBid(x.call) && levelOf(x.call) >= gameLevel(x.call[1]) && raw0 < 15) {
+              if (!directX && x && isBid(x.call) && levelOf(x.call) >= gameLevel(x.call[1]) && raw0 < 15) {
                 const s0 = x.call[1];
                 const alt = s0 === 'N' ? (okA('2N') ? '2N' : null) : (cheapOf(s0) && levelOf(cheapOf(s0)) < gameLevel(s0) ? cheapOf(s0) : null);
                 x = alt ? { call: alt, why: `バランシングのダブル（8〜9点くらいから）なので、15点ない（${raw0}点）手ではゲームにしないで${callText(alt)}` } : { call: 'P', why: `バランシングのダブル（8〜9点くらいから）なので、15点ない（${raw0}点）手ではゲームにしない` };
               }
-              if (x && (x.call === 'P' || okA(x.call))) return { call: x.call, why: x.why + (x.why.includes('バランシング') ? '' : '（パートナーのダブルは9〜11点くらいなので2点引いて考える）'), source: 'rule', ruleId: 'bal' };
+              if (x && (x.call === 'P' || okA(x.call))) return { call: x.call, why: x.why + (directX ? '（パートナーのダブルは敵のビッドの直後なのでふつうのテイクアウト・ダブル）' : x.why.includes('バランシング') ? '' : '（パートナーのダブルは9〜11点くらいなので2点引いて考える）'), source: 'rule', ruleId: directX ? 'tox' : 'bal' };
             }
           }
         }
@@ -5348,19 +5352,20 @@
         // 敵がオープンし、自分たちがオーバーコール（スート・1NT・ダブル）した後：フリーランのルールは使わず、競り合いの判断だけ
         else if (ourFirstCall && ourFirstCall !== 'XX') compLate = { oppSuits: oppSuitsOf(), oppOpened: true };
         else {
-          // 自分たちがまだ何もビッドしていない：敵が2の代以下で止まりそうなら、4番手と同じ考え方で入る（遅れて入る）
+          // 自分たちがまだ何もビッドしていない2回目以降：通常と変えない。
+          //   直前の敵のビッドに対して、2番手と同じ基準のオーバーコール（4番手と同じ判断：敵がビッドしたスートを除く）・テイクアウト・ダブル（2の代以下）
+          //   パス-パスで回ってきたらバランシング（上の判断）
           const opp1 = auction.find(c => isBid(c)), lastB = [...auction].reverse().find(c => isBid(c));
-          // 敵が自分たちのスートを上げて（か、同じスートをリビッドして）止まろうとしているときだけ（ゲームフォーシングの途中では入らない）
-          const lastIdx = auction.lastIndexOf(lastB);
-          const raisedOpp = lastB && lastB[1] !== 'N' && auction.some((c, i) => i < lastIdx && isBid(c) && c[1] === lastB[1] && (i - lastIdx) % 2 === 0);
-          if (opp1 && /^1[CDHS]$/.test(opp1) && lastB && levelOf(lastB) <= 2 && raisedOpp && auction[auction.length - 1] !== 'P') {
-            const okA = c => legalInAuction(c, auction, dealer);
-            const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (okA(lv2 + s)) return lv2 + s; return null; };
+          const n0 = auction.length, rhoBid = isBid(auction[n0 - 1]) && !mineSideAt(n0 - 1);
+          if (opp1 && /^1[CDHS]$/.test(opp1) && lastB && rhoBid) {
+            const okA = c => legalInAuction(c, auction, dealer) && !(c === 'X' && (levelOf(lastB) >= 3 || lastB[1] === 'N'));
+            const cheapOf = s => { for (let lv2 = 1; lv2 <= 7; lv2++) if (legalInAuction(lv2 + s, auction, dealer)) return lv2 + s; return null; };
             let x = null;
-            try { x = FOURTH.pick(evaluate(hand), opp1[1], lastB, okA, cheapOf); } catch (e) { x = null; }
-            if (x && x.call !== 'P' && okA(x.call)) return { call: x.call, why: '遅れて入る：' + x.why, source: 'rule', ruleId: 'fourth' };
+            try { x = FOURTH.pick(evaluate(hand), opp1[1], lastB, okA, cheapOf, oppSuitsOf().filter(t => t !== 'N')); } catch (e) { x = null; }
+            if (x && x.call !== 'P' && okA(x.call)) return { call: x.call, why: '2回目以降（通常と同じ判断）：' + x.why, source: 'rule', ruleId: 'fourth' };
+            if (x) return { call: 'P', why: '2回目以降（通常と同じ判断）：' + x.why.replace(/^4番手：/, ''), source: 'rule', ruleId: 'competitive' };
           }
-          return { call: 'P', why: '敵がオープンした後の、2回目以降の競り合い（まだ決めていないところ）：パス', source: 'rule', ruleId: 'competitive' };
+          return { call: 'P', why: '敵がオープンした後の2回目以降：ビッドする形・強さがないのでパス', source: 'rule', ruleId: 'competitive' };
         }
       }
     }
