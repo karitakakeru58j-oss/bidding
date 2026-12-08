@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.0';
+  const ENGINE_VERSION = '0.38.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2620,7 +2620,7 @@
     shortSuit: (M, call) => M === 'H' ? { '3C': 'C', '3D': 'D', '3H': 'S' }[call] : { '3D': 'D', '3H': 'H', '3S': 'C' }[call],
     // トライする側の強さ（1M-2M：オープナー、1m-1M-2M：レスポンダー）と、ゲーム・招待のしきい値
     str: (h, b) => h.dp(b.M, b.k === '1M' ? 3 : 4) - weakLong(h, b.M),
-    G: k => k === '1M' ? 18 : 12.5, I: k => k === '1M' ? 15.5 : 11.5,
+    G: k => k === '1M' ? 18 : 12.5, I: k => k === '1M' ? 15.5 : 11.5, SL: k => k === '1M' ? 21 : 17,
     // 9枚以上のフィットが確定しているか（1M-2M はサポート3枚、1m-1M-2M はサポート4枚が前提）
     nine: (h, b) => h.len[b.M] >= (b.k === '1M' ? 6 : 5),
     akq: (h, X) => [...h.hand[X]].reduce((t, card) => t + ({ A: 4, K: 3, Q: 2 }[card] || 0), 0),
@@ -2638,6 +2638,14 @@
   RD(seq => { const b = SRT.base(seq); return b && seq.length === b.n ? b : null; }, (h, c) => {
     if (c.contested) return null;
     const b = c.b, M = b.M, s = SRT.str(h, b), who = b.k === '1M' ? 'パートナーは6〜10点の3枚サポート' : 'パートナーは11〜14点の4枚サポート';
+    if (s >= SRT.SL(b.k) && s < SRT.SL(b.k) + 4) {
+      // スラムトライの手：スプリンター以外にスラムトライのビッドがないので、ヘルプスート・トライから始める（パートナーのアドバンスト・キュービッドを待つ）
+      //   シングルトン・ボイドがあればスプリンター（ほかの判断）に任せる
+      if (srSide(M).some(x => h.len[x] <= 1)) return null;
+      const side = srSide(M), goods = srHelpOrder(h, M, side.filter(x => SRT.good(h, x))), any = srHelpOrder(h, M, side.filter(x => h.len[x] >= 3));
+      const X = goods[0] || any[0];
+      if (X) return { call: SRT.help(M, X), why: `${who}。スラムトライの強さ（${SRT.SL(b.k)}点以上）なので、まず${JA_SUIT[X]}（${h.hand[X]}）のヘルプスート・トライ（パートナーがアドバンスト・キュービッドすればスラムを探す）` };
+    }
     if (s >= SRT.G(b.k)) {
       if (b.k === '1M' || s >= 16) return null; // 1M-2M のゲームは従来のルール、スラムの可能性がある強い手はほかの判断に任せる
       return { call: '4' + M, why: `${who}。${SRT.G(b.k)}点以上（ダミーポイント）なのでゲーム` };
@@ -2685,36 +2693,99 @@
     return X ? { shows: { [X]: [0, 1] }, force: X === 'C' && b.M === 'S' ? 0 : 1 } : null;
   });
   RULES[RULES.length - 1].pre = true;
-  // レイザー：ヘルプスート・トライ／ショートへの答え（ゲームか3Mか）
-  //   ヘルプ：そのスートの A・K・Q を高く数え、4枚あれば加点。ボロの3枚・Jの3枚（A・K・Qなし）は大きく減点
-  //   ショート：そのスートの K・Q・J は無駄なので割り引く（Aは数える）。有効な点で判断する
-  RD(seq => {
-    const b = SRT.base(seq); if (!b) return null;
-    if (seq.length === b.n + 1) { const X = SRT.helpSuit(b.M, seq[b.n]); return X ? { ...b, X, t: 'H' } : null; }
-    if (seq.length === b.n + 3 && seq[b.n] === SRT.shortTry(b.M) && seq[b.n + 1] === SRT.relay(b.M)) { const X = SRT.shortSuit(b.M, seq[b.n + 2]); return X ? { ...b, X, t: 'S' } : null; }
+  // トライの部分を読む：{ ...base, X（ヘルプのスート／ショートのスート）, t:'H'|'S', e:トライが終わった位置 }
+  const srTry = seq => {
+    const b = SRT.base(seq); if (!b || seq.length <= b.n) return null;
+    const X = SRT.helpSuit(b.M, seq[b.n]);
+    if (X) return { ...b, X, t: 'H', e: b.n + 1 };
+    if (seq[b.n] === SRT.shortTry(b.M) && seq[b.n + 1] === SRT.relay(b.M) && seq.length > b.n + 2) { const Y = SRT.shortSuit(b.M, seq[b.n + 2]); if (Y) return { ...b, X: Y, t: 'S', e: b.n + 3 }; }
     return null;
-  }, (h, c) => {
+  };
+  // 3Mより上・4Mより下のアドバンスト・キュービッド（3NT はゲームチョイスなので除く）
+  SRT.cues = M => M === 'H' ? ['3S', '4C', '4D'] : ['4C', '4D', '4H'];
+  // HCPがばらけたバランスハンド（サイドスートすべてにQ以上）
+  SRT.spread = (h, M) => h.balanced && srSide(M).every(x => h.sHcp[x] >= 2);
+  // 3NT（ゲームチョイス）を受けた側：バランスハンドで、示した最低の枚数のトランプ（8枚フィット）ならパス、そうでなければ4M
+  SRT.choose = (h, M, minLen) => h.balanced && h.len[M] <= minLen ? 'P' : '4' + M;
+  const srCtrls = h => SUITS.reduce((t, x) => t + (h.hand[x].includes('A') ? 2 : 0) + (h.hand[x].includes('K') ? 1 : 0), 0);
+  // レイザー：ヘルプスート・トライ／ショートへの答え
+  //   評価（ヘルプ：そのスートの A・K・Q を高く数え、4枚あれば加点。ボロの3枚・Jの3枚は大きく減点／ショート：そのスートの K・Q・J を割り引く）で
+  //   ゲーム：スラムへのやる気が大きければアドバンスト・キュービッド（3Mより上・4Mより下で一番安いA・K）、
+  //           ヘルプへの答えでHCPがばらけたバランスハンドなら3NT（ゲームチョイス）、それ以外は4M
+  //   少し足りない：3Mより下で値のあるスートをビッド（リインビテーション）。なければ3M（断る）
+  RD(seq => { const T = srTry(seq); return T && seq.length === T.e ? T : null; }, (h, c) => {
     if (c.contested) return null;
     const { M, X, t, k } = c.b, base = SRT.rbase(h, c.b), sign = legal('3' + M, c.seq) ? '3' + M : 'P';
+    let v, need, head;
     if (t === 'H') {
       const akq = SRT.akq(h, X), bad = h.len[X] >= 3 && akq === 0, four = h.len[X] >= 4;
-      const v = base + 0.25 * akq + (four ? 1 : 0) - (bad ? 1.5 : 0), need = k === '1M' ? 8 : 13;
-      const note = `${JA_SUIT[X]}が${h.hand[X] || 'ボイド'}${bad ? '（ボロ・Jだけの3枚以上なので大きく割り引く）' : akq ? '（A・K・Qで助けられる）' : ''}${four ? '・4枚以上で加点' : ''}`;
-      return v >= need
-        ? { call: '4' + M, why: `${JA_SUIT[X]}のヘルプスート・トライ。${note}、評価${Math.round(v * 10) / 10}点（ダミーポイント）なのでゲーム` }
-        : { call: sign, why: `${JA_SUIT[X]}のヘルプスート・トライ。${note}、評価${Math.round(v * 10) / 10}点（ダミーポイント）では足りないので招待を断る` };
+      v = base + 0.25 * akq + (four ? 1 : 0) - (bad ? 1.5 : 0); need = k === '1M' ? 8 : 13;
+      head = `${JA_SUIT[X]}のヘルプスート・トライ。${JA_SUIT[X]}が${h.hand[X] || 'ボイド'}${bad ? '（ボロ・Jだけの3枚以上なので大きく割り引く）' : akq ? '（A・K・Qで助けられる）' : ''}${four ? '・4枚以上で加点' : ''}、評価${Math.round(v * 10) / 10}点（ダミーポイント）`;
+    } else {
+      const waste = SRT.kqj(h, X), w = k === '1M' ? 0.5 : 1.5;
+      v = base - w * waste; need = k === '1M' ? 7 : 12;
+      head = `パートナーは${JA_SUIT[X]}がショート。${waste ? `${JA_SUIT[X]}の K・Q・J（${waste}点）は無駄なので割り引いて` : `${JA_SUIT[X]}に無駄な K・Q・J がなく`}有効な点が${Math.round(v * 10) / 10}点`;
     }
-    const waste = SRT.kqj(h, X), w = k === '1M' ? 0.5 : 1.5, v = base - w * waste, need = k === '1M' ? 7 : 12;
-    const note = waste ? `${JA_SUIT[X]}の K・Q・J（${waste}点）は無駄なので割り引いて` : `${JA_SUIT[X]}に無駄な K・Q・J がなく`;
-    return v >= need
-      ? { call: '4' + M, why: `パートナーは${JA_SUIT[X]}がショート。${note}有効な点が${Math.round(v * 10) / 10}点あるのでゲーム` }
-      : { call: sign, why: `パートナーは${JA_SUIT[X]}がショート。${note}有効な点が${Math.round(v * 10) / 10}点しかないので招待を断る` };
-  }, (call, b) => null);
+    if (v >= need) {
+      if (v >= need + 2 && srCtrls(h) >= (k === '1M' ? 3 : 4)) {
+        const cue = SRT.cues(M).find(cl => legal(cl, c.seq) && /[AK]/.test(h.hand[cl[1]]));
+        if (cue) return { call: cue, why: `${head}。招待に乗り、スラムへのやる気も大きいので${callText(cue)}（アドバンスト・キュービッド：${JA_SUIT[cue[1]]}のコントロール。パートナーがスラムトライの手のとき用）` };
+      }
+      if (t === 'H' && SRT.spread(h, M) && legal('3N', c.seq)) return { call: '3N', why: `${head}なのでゲーム。HCPがばらけたバランスハンドなので3NT（ゲームチョイス：パートナーはパスか4${SYM[M]}）` };
+      return { call: '4' + M, why: `${head}なのでゲーム` };
+    }
+    if (v >= need - 1) {
+      const cand = srSide(M).filter(y => y !== X && h.sHcp[y] >= 3).map(y => [y, ['2', '3'].map(l => l + y).find(cl => legal(cl, c.seq) && rankOf(cl) < rankOf('3' + M))]).filter(([, cl]) => cl)
+        .sort((a, b2) => h.sHcp[b2[0]] - h.sHcp[a[0]] || rankOf(a[1]) - rankOf(b2[1]));
+      if (cand.length) { const [y, cl] = cand[0]; return { call: cl, why: `${head}で、ゲームには少し足りない。${JA_SUIT[y]}に値（${h.hand[y]}）があるので${callText(cl)}（リインビテーション：パートナーに判断を任せる）` }; }
+    }
+    return { call: sign, why: `${head}では足りないので招待を断る` };
+  }, (call, b) => {
+    if (CONTESTED) return null;
+    const M = b.M;
+    if (call === '3N') return { shows: { bal: true }, force: 0 };
+    if (SRT.cues(M).includes(call)) return { shows: { ctrl: [call[1]], agree: M, interest: true }, force: 'GF' };
+    if (isBid(call) && call[1] !== M && call[1] !== 'N' && rankOf(call) < rankOf('3' + M)) return { shows: { [call[1]]: [2, 13] }, force: 1 };
+    return null;
+  });
   RULES[RULES.length - 1].pre = true;
-  // 招待を断った3M・ゲームの後、トライした側はパス
-  RD(seq => { const b = SRT.base(seq); if (!b || seq.length < b.n + 2 || !/^[34]/.test(seq[seq.length - 1]) || seq[seq.length - 1][1] !== b.M) return null;
-    const mid = seq.slice(b.n, -1); if (!(mid.length === 1 && SRT.helpSuit(b.M, mid[0])) && !(mid.length === 3 && mid[0] === SRT.shortTry(b.M) && mid[1] === SRT.relay(b.M) && SRT.shortSuit(b.M, mid[2]))) return null; return b; },
-  (h, c) => c.contested ? null : { call: 'P', why: c.seq[c.seq.length - 1][0] === '4' ? 'パートナーが招待を受けてゲームにしたのでパス' : 'パートナーが招待を断ったのでパス' }, () => null);
+  // トライした側：レイザーの答えの後
+  RD(seq => { const T = srTry(seq); return T && seq.length === T.e + 1 ? T : null; }, (h, c) => {
+    if (c.contested) return null;
+    const { M, k } = c.b, r = c.seq[c.seq.length - 1], s = SRT.str(h, c.b), slam = s >= SRT.SL(k);
+    if (r === '4' + M) return { call: 'P', why: 'パートナーが招待を受けてゲームにしたのでパス' };
+    if (r === '3' + M) return slam ? { call: '4' + M, why: 'パートナーは招待を断ったが、こちらはスラムトライの強さなのでゲーム' } : { call: 'P', why: 'パートナーが招待を断ったのでパス' };
+    if (r === '3N') { const cl = SRT.choose(h, M, k === '1M' ? 5 : 4); return { call: cl, why: cl === 'P' ? 'パートナーのゲームチョイス。こちらもバランスハンドで8枚フィットなので3NTでパス' : `パートナーのゲームチョイス。${h.balanced ? '9枚以上のフィットがある' : 'バランスハンドでない'}ので4${SYM[M]}` }; }
+    if (SRT.cues(M).includes(r)) {
+      if (!slam) return { call: '4' + M, why: `パートナーのアドバンスト・キュービッド（${JA_SUIT[r[1]]}のコントロール・スラムへのやる気）だが、こちらは招待の強さなので4${SYM[M]}` };
+      // パートナーが飛ばしたスート（3Mとキューの間）は、こちらがコントロール（A・K・ショート）を持っていればRKCB
+      const skipped = SRT.cues(M).filter(cl => rankOf(cl) < rankOf(r)).map(cl => cl[1]);
+      const miss = skipped.filter(y => !(/[AK]/.test(h.hand[y]) || h.len[y] <= 1));
+      if (!miss.length && legal('4N', c.seq)) return { call: '4N', why: `パートナーのアドバンスト・キュービッド（${JA_SUIT[r[1]]}のコントロール）。スラムトライの強さで${skipped.length ? `飛ばされた${skipped.map(y => JA_SUIT[y]).join('・')}はこちらがコントロールを持つので` : ''}4NT（RKCB）` };
+      return { call: '4' + M, why: `パートナーのアドバンスト・キュービッドだが、飛ばされた${miss.map(y => JA_SUIT[y]).join('・')}のコントロールがないので4${SYM[M]}` };
+    }
+    // リインビテーション（3Mより下のスート）：そのスートにパートナーの値があるのを評価して判断
+    const y = r[1];
+    const tv = s + (h.len[y] >= 3 && h.top3(y) <= 1 ? 1 : 0) - (h.len[y] <= 1 ? 1.5 : 0), need = (SRT.I(k) + SRT.G(k)) / 2;
+    const note = h.len[y] <= 1 ? `${JA_SUIT[y]}はこちらがショートで値が無駄になりやすい` : h.len[y] >= 3 && h.top3(y) <= 1 ? `${JA_SUIT[y]}はこちらのルーザーを埋めてくれる` : `${JA_SUIT[y]}の値はふつうに数える`;
+    if (slam || tv >= need) {
+      if (!slam && SRT.spread(h, M) && legal('3N', c.seq)) return { call: '3N', why: `パートナーのリインビテーション（${JA_SUIT[y]}に値）。${note}のでゲーム。HCPがばらけたバランスハンドなので3NT（ゲームチョイス）` };
+      return { call: '4' + M, why: `パートナーのリインビテーション（${JA_SUIT[y]}に値）。${note}のでゲーム` };
+    }
+    return { call: '3' + M, why: `パートナーのリインビテーション（${JA_SUIT[y]}に値）。${note}ので、ゲームには足りず3${SYM[M]}` };
+  }, (call, b) => CONTESTED ? null : call === '3N' ? { shows: { bal: true }, force: 0 } : null);
+  RULES[RULES.length - 1].pre = true;
+  // レイザー：トライした側の最後の答えの後（3M・4M はパス、3NT はパスか4M）
+  RD(seq => { const T = srTry(seq); if (!T || seq.length !== T.e + 2) return null; const r = seq[T.e]; return isBid(r) && r[1] !== T.M && r[1] !== 'N' && rankOf(r) < rankOf('3' + T.M) ? T : null; }, (h, c) => {
+    if (c.contested) return null;
+    const { M, k } = c.b, last = c.seq[c.seq.length - 1];
+    if (last === '3N') { const cl = SRT.choose(h, M, k === '1M' ? 3 : 4); return { call: cl, why: cl === 'P' ? 'パートナーのゲームチョイス。こちらもバランスハンドで8枚フィットなので3NTでパス' : `パートナーのゲームチョイス。${h.balanced ? '9枚以上のフィットがある' : 'バランスハンドでない'}ので4${SYM[M]}` }; }
+    return { call: 'P', why: last[0] === '4' ? 'パートナーがゲームにしたのでパス' : 'パートナーがリインビテーションを断ったのでパス' };
+  }, () => null);
+  RULES[RULES.length - 1].pre = true;
+  // ゲームチョイスの3NT・アドバンスト・キュービッドの後の4M にトライした側が答えた後：パス
+  RD(seq => { const T = srTry(seq); if (!T || seq.length !== T.e + 2) return null; const r = seq[T.e], last = seq[T.e + 1];
+    return (r === '3N' || SRT.cues(T.M).includes(r)) && last === '4' + T.M ? T : null; }, (h, c) => c.contested ? null : { call: 'P', why: 'パートナーがゲームを選んだのでパス' }, () => null);
   RULES[RULES.length - 1].pre = true;
   // 競り合いの中では従来どおり3M＝招待
   R('1M 2M', '3M', (h, c) => c.contested && between(opDp(h, c), 15, 16), (b) => ({ hcp: [15, 16.99] }), '競り合いの中で15〜16点（ダミーポイント）なので3メジャーで招待');
