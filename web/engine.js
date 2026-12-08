@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.4';
+  const ENGINE_VERSION = '0.37.5';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2772,6 +2772,18 @@
   R('1M 1N', '2D', h => h.len.D >= 3, { D: [3, 13] }, 'ダイヤ3枚以上なので2♦');
   R('1M 1N', '2M', () => true, null, 'ほかに適当なビッドがないのでメジャーをリビッド');
 
+  // オープナーの2つ目のマイナー（2の代）をレスポンダーが3の代にレイズ（1♥-1♠-2♦-3♦・1♥-1NT-2♦-3♦など）＝招待（10〜12点くらい）
+  //   オープナー：まず3NT（14点以上でアンビッドのスートが止まっている）。1NTの応答の後はパスか3NTの2択。
+  //   それ以外の流れで、ゲームの強さ（15点以上）があるのにアンビッドのスートが止まらなければ5m。足りなければパス
+  RD(seq => seq.length === 4 && /^1[CDHS]$/.test(seq[0]) && /^(1[DHSN])$/.test(seq[1]) && /^2[CD]$/.test(seq[2]) && seq[2][1] !== seq[0][1] && seq[3] === '3' + seq[2][1]
+    ? { m: seq[2][1], unbid: SUITS.filter(x => !seq.some(c => c[1] === x)), nt: seq[1] === '1N' } : null, (h, c) => {
+    if (c.contested) return null;
+    const { m, unbid, nt } = c.b;
+    const stopped = unbid.every(x => h.stopper(x));
+    if (h.adj >= 14 && (nt || stopped)) return { call: '3N', why: `パートナーの3${SYM[m]}は招待。ゲームの強さ（${fmt(h.adj)}点）が${nt ? 'ある' : `あり、${unbid.map(x => JA_SUIT[x]).join('・')}も止まっている`}ので、まず3NT` };
+    if (!nt && h.adj >= 15) return { call: '5' + m, why: `パートナーの3${SYM[m]}は招待。ゲームの強さ（${fmt(h.adj)}点）はあるが${unbid.filter(x => !h.stopper(x)).map(x => JA_SUIT[x]).join('・')}のストッパーがないので5${SYM[m]}` };
+    return { call: 'P', why: `パートナーの3${SYM[m]}は招待。ゲームには足りない（${fmt(h.adj)}点）のでパス${nt ? '（1NTの応答の後はパスか3NTの2択）' : ''}` };
+  }, () => null);
   // 1M-1NT-2x のレスポンダー
   R('1M 1N 2m 3M', '4M', (h, c) => h.dp(c.b.M, 3) >= 13, null, 'パートナーは3枚サポートの11〜12点（3〜5点ならジャンプしない）。こちらが上の方なのでゲーム');
   // 1M-1NT-(オープナーの2回目)：6枚以上のスートを持つ11〜12点は、そのスートを3の代で言って招待
@@ -4603,7 +4615,7 @@
     if (totMax >= 25 && !reachedGame(seq)) {
       let r = null;
       if (fit && lb) {
-        const inv = (gameLevel(fit.s) - 1) + fit.s;
+        const inv = isMaj(fit.s) ? (gameLevel(fit.s) - 1) + fit.s : '3' + fit.s; // マイナーは3の代で招待（4mは3NTを越える）
         // マイナーの4の代は3NTを越えるので招待に使わない：3mが使えなければ、真ん中の点数で3NT・5mかパスを決める
         if (!isMaj(fit.s) && !legal('3' + fit.s, seq)) {
           if (totMid >= 25 && stoppersOk) r = pick(['3N'], 'マイナーの招待は3の代まで（4の代は3NTを越える）。合計の真ん中が25点以上で敵のスートも止まっているので3NT');
