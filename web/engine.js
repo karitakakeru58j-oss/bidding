@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.37.5';
+  const ENGINE_VERSION = '0.37.6';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -940,7 +940,7 @@
         if (v >= 15 && stop && (r = R('3N', `${T(Y)}のストッパーがあり強い（${fmt(v)}点）ので3NT`))) return r;
         if (v >= 18 && !stop && h.len[X] < 6 && (r = R(cheap(Y, seq, opp), `18点以上の強い手だが${T(Y)}のストッパーがないので、キュービッド（${callText(cheap(Y, seq, opp))}。GF、ストッパーを探す）`))) return r;
         if (v >= 18 && h.len[X] >= 6 && (r = R(maj ? '4' + X : '5' + X, `${T(X)}6枚以上で18点以上なのでゲーム`))) return r;
-        if (h.len[X] >= 6 && (r = R(v >= 15.5 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), `${T(X)}6枚以上なので${T(X)}をリビッド`))) return r;
+        if (h.len[X] >= 6 && (r = R(v >= 15.5 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), v >= 15.5 ? `${T(X)}6枚以上で15.5点以上なのでジャンプしてリビッド（招待）` : `${T(X)}6枚以上なので${T(X)}を一番安くリビッド`))) return r;
         const s2 = SUITS.filter(s => s !== X && s !== Y && !U.includes(s) && h.len[s] >= 4).map(s => cheap(s, seq, opp)).filter(c => c && levelOf(c) <= 2)[0];
         if (s2 && (r = R(s2, `4枚以上の${T(s2[1])}を${callText(s2)}で示す`))) return r;
         return R(cheap(X, seq, opp), `ほかに適当なビッドがないので${T(X)}をリビッド`) || P('パス');
@@ -968,8 +968,13 @@
           const dp = h.dp(X, 3);
           if (dp + 10.5 >= 31 && ctlOf(h) >= 5) { for (let rr = rankOf('3' + X) + 1; rr < rankOf('4' + X); rr++) { const s = STRAINS[rr % 5], c = (Math.floor(rr / 5) + 1) + s; if (s !== 'N' && s !== X && /[AK]/.test(h.hand[s]) && (r = R(c, `キュービッド（${T(X)}3枚以上のインビ以上）に対してスラムの可能性があるので、3${SYM[X]}より高い${callText(c)}でコントロール紹介`))) return r; } }
           if (dp >= 15) return R('4' + X, `キュービッド（インビ以上）に対して招待に乗る（ダミーポイント${fmt(dp)}点）ので4${SYM[X]}`) || R('5' + X, 'ゲーム') || P('パス');
-          if (dp >= 13.5) { const ri = SUITS.filter(s => s !== X).map(s => cheap(s, seq, opp)).filter(c => c && rankOf(c) < rankOf('3' + X)).sort((a, b) => rankOf(a) - rankOf(b))[0]; if (ri && (r = R(ri, `ゲームするか微妙なので、3${SYM[X]}以下のニュースート（${callText(ri)}）でリインビテーション`))) return r; }
-          return R('3' + X, `キュービッドに対して弱いので3${SYM[X]}（サインオフ）`) || R('4' + X, `キュービッドが4の代なので4${SYM[X]}`) || P('パス');
+          // サインオフは一番安い切り札（不要なジャンプはしない）。2の代でサインオフできるなら、3の代へのジャンプはリインビテーション
+          const sx = cheap(X, seq, opp);
+          if (dp >= 13.5) {
+            if (sx && levelOf(sx) === 2 && (r = R('3' + X, `ゲームするか微妙なので3${SYM[X]}（ジャンプ＝リインビテーション。サインオフは${callText(sx)}）`))) return r;
+            const ri = SUITS.filter(s => s !== X).map(s => cheap(s, seq, opp)).filter(c => c && rankOf(c) < rankOf('3' + X)).sort((a, b) => rankOf(a) - rankOf(b))[0]; if (ri && (r = R(ri, `ゲームするか微妙なので、3${SYM[X]}以下のニュースート（${callText(ri)}）でリインビテーション`))) return r;
+          }
+          return R(sx, `キュービッドに対して弱いので${callText(sx)}（サインオフ。一番安い切り札）`) || R('4' + X, `キュービッドが4の代なので4${SYM[X]}`) || P('パス');
         }
         if (stop) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : 'NT'}`) || P('パス');
         return R(v >= 15 ? '4' + X : cheap(X, seq, opp), `${T(Y)}のストッパーがないので${T(X)}に戻る`) || R(cheap(X, seq, opp), `${T(X)}に戻る`) || P('パス');
@@ -992,7 +997,7 @@
           return R('3' + rs, `パートナーの${T(rs)}に3枚サポートがあるが弱いので3の代にレイズ`) || P('パス');
         }
         if (stop && h.balanced) return R(v >= 15 ? '3N' : cheap('N', seq, opp), `${T(Y)}のストッパーがあるので${v >= 15 ? '3NT' : '2NT'}`) || P('パス');
-        if (h.len[X] >= 6) return R(v >= 15 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), `${T(X)}6枚以上なのでリビッド`) || P('パス');
+        if (h.len[X] >= 6) return R(v >= 15 ? jump(X, seq, opp, 1) : cheap(X, seq, opp), v >= 15 ? `${T(X)}6枚以上で15点以上なのでジャンプしてリビッド（招待）` : `${T(X)}6枚以上なので一番安くリビッド`) || P('パス');
         if (v >= 15) return R(cheap(Y, seq, opp), '強い手なのでキュービッド（GF）') || P('パス');
         return R(cheap(X, seq, opp), `${T(X)}をリビッド`) || P('パス');
       }
@@ -1103,7 +1108,10 @@
       // 自分のキュービッド（1M）の後
       if (r1 === cheap(Y, [seq[0]], opp) && r1[1] === Y && maj) {
         const dp = h.dp(X, 5);
-        if (o2 === '3' + X) return dp >= 13 ? R('4' + X, 'オープナーは弱いが、こちらはゲームフォーシングの強さなので4' + SYM[X]) || P('パス') : P('オープナーは弱くサインオフしたのでパス');
+        // オープナーのサインオフ＝一番安い切り札。それが2の代なら、3の代へのジャンプはリインビテーション
+        const sx = cheap(X, seq.slice(0, 2), opp);
+        if (o2 === sx) return dp >= 13 ? R('4' + X, 'オープナーは弱いが、こちらはゲームフォーシングの強さなので4' + SYM[X]) || P('パス') : P(`オープナーは弱く、一番安い${callText(sx)}でサインオフしたのでパス`);
+        if (o2 === '3' + X && sx && levelOf(sx) === 2) return dp >= 12 ? R('4' + X, `オープナーの3${SYM[X]}（ジャンプ）はリインビテーション。こちらは上の方（ダミーポイント${fmt(dp)}点）なので4${SYM[X]}`) || P('パス') : P(`オープナーの3${SYM[X]}（ジャンプ）はリインビテーション。こちらは下の方なのでパス`);
         if (isBid(o2) && rankOf(o2) < rankOf('3' + X)) return dp >= 12 ? R('4' + X, `オープナーのリインビテーション。こちらは上の方（ダミーポイント${fmt(dp)}点）なので4${SYM[X]}`) || P('パス') : R('3' + X, `オープナーのリインビテーション。こちらは下の方なので3${SYM[X]}`) || P('パス');
         if (o2 === '4' + X) return P('オープナーが招待に乗ったのでパス');
         return null; // コントロール紹介 → スラムの仕組み
@@ -2772,17 +2780,57 @@
   R('1M 1N', '2D', h => h.len.D >= 3, { D: [3, 13] }, 'ダイヤ3枚以上なので2♦');
   R('1M 1N', '2M', () => true, null, 'ほかに適当なビッドがないのでメジャーをリビッド');
 
-  // オープナーの2つ目のマイナー（2の代）をレスポンダーが3の代にレイズ（1♥-1♠-2♦-3♦・1♥-1NT-2♦-3♦など）＝招待（10〜12点くらい）
-  //   オープナー：まず3NT（14点以上でアンビッドのスートが止まっている）。1NTの応答の後はパスか3NTの2択。
-  //   それ以外の流れで、ゲームの強さ（15点以上）があるのにアンビッドのスートが止まらなければ5m。足りなければパス
+  // オープナーの2つ目のマイナー（2の代）をレスポンダーが3の代にレイズ（1♥-1♠-2♦-3♦・1♥-1NT-2♦-3♦など）＝招待（10〜12点・5枚以上のサポート）
+  //   オープナー（強さはフィットしたマイナーのダミーポイントで見る）：
+  //   スラムの可能性（ダミーポイント＋パートナー11点で33点以上）があり、3mより上の3の代でショートを示せれば示す（例：1♥-1NT-2♦-3♦-3♠）
+  //   1つ目のメジャーが6枚以上でゲームの強さ（12点以上）なら3M（エクストラなメジャーの紹介）
+  //   14点以上でアンビッドのスートが止まっていれば（1NTの応答の後はストッパーを問わず）まず3NT
+  //   ダミーポイントでゲーム（合わせて28点）に届けば5m。足りなければパス
   RD(seq => seq.length === 4 && /^1[CDHS]$/.test(seq[0]) && /^(1[DHSN])$/.test(seq[1]) && /^2[CD]$/.test(seq[2]) && seq[2][1] !== seq[0][1] && seq[3] === '3' + seq[2][1]
-    ? { m: seq[2][1], unbid: SUITS.filter(x => !seq.some(c => c[1] === x)), nt: seq[1] === '1N' } : null, (h, c) => {
+    ? { m: seq[2][1], O: seq[0][1], R: seq[1][1], unbid: SUITS.filter(x => !seq.some(c => c[1] === x)), nt: seq[1] === '1N' } : null, (h, c) => {
     if (c.contested) return null;
-    const { m, unbid, nt } = c.b;
+    const { m, O, R, unbid, nt } = c.b, dpv = h.dp(m, 5);
     const stopped = unbid.every(x => h.stopper(x));
+    if (dpv + 11 >= 33) {
+      const sh = SUITS.filter(x => x !== m && x !== O && x !== R && h.len[x] <= 1).map(x => ({ x, call: '3' + x })).find(o => rankOf(o.call) > rankOf('3' + m) && legal(o.call, c.seq));
+      if (sh) return { call: sh.call, why: `パートナーの3${SYM[m]}（招待）に、ダミーポイント${fmt(dpv)}点でスラムの可能性がある。${JA_SUIT[sh.x]}が${h.len[sh.x] ? 'シングルトン' : 'ボイド'}なので${callText(sh.call)}でショートを示す（スラムトライ）` };
+    }
+    if (isMaj(O) && h.len[O] >= 6 && h.adj >= 12 && legal('3' + O, c.seq)) return { call: '3' + O, why: `パートナーの3${SYM[m]}（招待）に、ゲームの強さがあり${JA_SUIT[O]}が${h.len[O]}枚あるので3${SYM[O]}で示す（パートナーは2枚あれば4${SYM[O]}）` };
     if (h.adj >= 14 && (nt || stopped)) return { call: '3N', why: `パートナーの3${SYM[m]}は招待。ゲームの強さ（${fmt(h.adj)}点）が${nt ? 'ある' : `あり、${unbid.map(x => JA_SUIT[x]).join('・')}も止まっている`}ので、まず3NT` };
-    if (!nt && h.adj >= 15) return { call: '5' + m, why: `パートナーの3${SYM[m]}は招待。ゲームの強さ（${fmt(h.adj)}点）はあるが${unbid.filter(x => !h.stopper(x)).map(x => JA_SUIT[x]).join('・')}のストッパーがないので5${SYM[m]}` };
-    return { call: 'P', why: `パートナーの3${SYM[m]}は招待。ゲームには足りない（${fmt(h.adj)}点）のでパス${nt ? '（1NTの応答の後はパスか3NTの2択）' : ''}` };
+    if (dpv >= 17) return { call: '5' + m, why: `パートナーの3${SYM[m]}は招待。HCPは${h.rawHcp}点だが、${JA_SUIT[m]}のダミーポイントが${fmt(dpv)}点（パートナーと合わせて28点以上）あるので5${SYM[m]}` };
+    return { call: 'P', why: `パートナーの3${SYM[m]}は招待。ゲームには足りない（${fmt(h.adj)}点・ダミーポイント${fmt(dpv)}点）のでパス` };
+  }, (call, b) => {
+    if (CONTESTED) return null;
+    if (call === '3' + b.O && isMaj(b.O)) return { shows: { [b.O]: [6, 13], hcp: [12, 21] }, force: 'GF' };
+    if (isBid(call) && call[0] === '3' && call[1] !== b.m && call[1] !== b.O && call[1] !== 'N' && rankOf(call) > rankOf('3' + b.m)) return { shows: { [call[1]]: [0, 1], agree: b.m, ctrl: [call[1]], interest: true }, force: 'GF' };
+    return null;
+  });
+  // オープナーのショート（スラムトライ）へのレスポンダー：ショートのスートに点（3点以上）があり止まっていれば3NT。
+  //   ショートのスートのK・Q・Jを除いて10点以上なら、一番安いA・Kを示してコントロール紹介を続ける。足りなければ5m
+  RD(seq => seq.length === 5 && /^1[HS]$/.test(seq[0]) && seq[1] === '1N' && /^2[CD]$/.test(seq[2]) && seq[3] === '3' + seq[2][1]
+    && /^3[CDHS]$/.test(seq[4]) && seq[4][1] !== seq[0][1] && seq[4][1] !== seq[2][1] ? { m: seq[2][1], X: seq[4][1] } : null, (h, c) => {
+    if (c.contested) return null;
+    const { m, X } = c.b, G = '5' + m;
+    if (h.sHcp[X] >= 3 && h.stopper(X)) return { call: '3N', why: `オープナーのショートの${JA_SUIT[X]}に点がある（無駄になりやすい）ので3NT` };
+    const eff = h.adj - [...h.hand[X]].reduce((t, card) => t + ({ K: 3, Q: 2, J: 1 }[card] || 0), 0);
+    if (eff >= 10) {
+      for (let r = rankOf(c.seq[c.seq.length - 1] === 'P' ? lastBid(c.seq) : c.seq[c.seq.length - 1]) + 1; r < rankOf(G); r++) {
+        const s2 = STRAINS[r % 5], call = (Math.floor(r / 5) + 1) + s2;
+        if (s2 === 'N' || s2 === m || s2 === X) continue;
+        if (/[AK]/.test(h.hand[s2])) return { call, why: `オープナーは${JA_SUIT[X]}がショートのスラムトライ。${JA_SUIT[X]}のK・Q・Jを除いて${fmt(eff)}点あるので、コントロール紹介を続けて${callText(call)}（${JA_SUIT[s2]}のA・K）` };
+      }
+    }
+    return { call: G, why: `オープナーは${JA_SUIT[X]}がショートのスラムトライ。${JA_SUIT[X]}のK・Q・Jを除くと${fmt(eff)}点で足りない（またはコントロールを示せない）ので${callText(G)}` };
+  }, () => null);
+  RULES[RULES.length - 1].pre = true; // スラムの仕組みより先に見る
+  // オープナーの3M（6枚以上・ゲームの強さ）へのレスポンダー：2枚以上あれば4M、なければアンビッドのスートが止まっていれば3NT、止まらなければ5m
+  RD(seq => seq.length === 5 && /^1[HS]$/.test(seq[0]) && /^(1[SN])$/.test(seq[1]) && /^2[CD]$/.test(seq[2]) && seq[3] === '3' + seq[2][1] && seq[4] === '3' + seq[0][1]
+    ? { m: seq[2][1], O: seq[0][1], unbid: SUITS.filter(x => !seq.some(c => c[1] === x)) } : null, (h, c) => {
+    if (c.contested) return null;
+    const { m, O, unbid } = c.b;
+    if (h.len[O] >= 2) return { call: '4' + O, why: `オープナーは${JA_SUIT[O]}6枚以上。2枚以上あるので4${SYM[O]}` };
+    if (unbid.every(x => h.stopper(x))) return { call: '3N', why: `${JA_SUIT[O]}が1枚以下。アンビッドのスートが止まっているので3NT` };
+    return { call: '5' + m, why: `${JA_SUIT[O]}が1枚以下で、アンビッドのスートが止まらないので5${SYM[m]}` };
   }, () => null);
   // 1M-1NT-2x のレスポンダー
   R('1M 1N 2m 3M', '4M', (h, c) => h.dp(c.b.M, 3) >= 13, null, 'パートナーは3枚サポートの11〜12点（3〜5点ならジャンプしない）。こちらが上の方なのでゲーム');
