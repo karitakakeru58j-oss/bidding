@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.3';
+  const ENGINE_VERSION = '0.38.4';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -653,22 +653,20 @@
         if (k === '2C 2S 3H 3S') { const sh = shortOf(h, ['S']); const call = sh === 'H' ? '3N' : '4' + sh; return R_(call, `ショートを示す：${JA_SUIT[sh]}が1枚以下なので${callText(call)}${sh === 'H' ? '（♥のショート）' : ''}`); }
         if (k === '2C 2H 4C 4D' || k === '2C 2S 4C 4D' || k === '2C 2D 4C 4D' || k === '2C 2D 4D 4H') return R_('4N', 'パートナーがスラムに興味を示したので4NT（RKCB）');
         if (/^2C (2H|2S) 4D (4H|4S|4N|5C)$/.test(k)) {
-          const X = s[1][1], resp = s[3], myK = keycards(h, X);
-          const opts = { '4H': [1, 4], '4S': [0, 3], '4N': [2], '5C': [2] }[resp];
-          let pK = opts[0];
-          if (opts.length > 1 && myK + opts[0] < 3 && myK + opts[1] <= 5) pK = opts[1];
-          const missing = 5 - myK - pK;
-          const note = `自分${myK}枚＋パートナー${pK}枚＝キーカード${myK + pK}枚`;
-          if (missing >= 2) {
-            const so = ['4' + X, '5' + X].find(x => legal(x, seq));
-            if (resp === '4' + X) return R_('P', `${note}で2枚以上足りないのでパス`);
-            return R_(so, `${note}で2枚以上足りないので${callText(so)}で止める`);
-          }
-          const q = resp === '5C' || h.hand[X].includes('Q');
-          if (missing === 0 && q && h.dp(X, 4) + 16 >= 37) return R_('7' + X, `${note}で全部そろい、切り札のQもあり合計点も十分なので7${SYM[X]}`);
-          return R_('6' + X, `${note}${missing ? 'で足りないのは1枚だけ' : 'で全部そろっている'}なので6${SYM[X]}`);
+          const X = s[1][1], r = rkFirst(h, { T: X, ask: '4D', resp: s[3], pLen: 4, pMax: 17, total: h.dp(X, 4) + 16 });
+          return R_(r.call, r.why);
         }
       }
+      // ---------- 4♦（RKCB）の返答の後：切り札のQアスク・サイドのKアスク ----------
+      if (n === 5 && /^2C (2H|2S) 4D (4H|4S|4N|5C) \S+$/.test(k) && s[4][1] !== s[1][1] && levelOf(s[4]) <= 6) {
+        const X = s[1][1], r = rkAnswer(h, { T: X, ask: '4D', resp: s[3], pLen: 4 }, s[4], []);
+        return R_(r.call, r.why);
+      }
+      if (n === 6 && /^2C (2H|2S) 4D (4H|4S|4N|5C) \S+ \S+$/.test(k) && s[4][1] !== s[1][1] && s[5] !== 'P') {
+        const X = s[1][1], r = rkPlace(h, { T: X, ask: '4D', resp: s[3], pLen: 4, pMax: 17, total: h.dp(X, 4) + 16, shown: [] }, s[4], s[5]);
+        return R_(r.call, r.why);
+      }
+      if (n >= 5 && /^2C (2H|2S) 4D (4H|4S|4N|5C)( |$)/.test(k)) return R_('P', 'キーカードを聞いた側がコントラクトを決めたのでパス');
       // ---------- オープナーの4回目：スプリンターのショートを聞いた後 ----------
       if (n === 5 && (/^2C 2H 3S 3N (4C|4D|4H)$/.test(k) || /^2C 2S 3H 3S (3N|4C|4D)$/.test(k))) {
         const X = s[1][1], b = s[4];
@@ -2228,6 +2226,8 @@
         const x = compete('');
         return x.call === 'P' ? out('P', `割り込みがなくてもパスの手なのでパス${base}`) : { ...x, why: x.why + base };
       }
+      // RKCB（4NT）の後のQアスク・Kアスクとその答えは、敵が割り込んでも約束どおり使う（決めた切り札でプレイするため）
+      if (ctx.slam && ctx.slam.rk && r.ruleId === 'slam' && okA(c)) return r;
       if (natural(c)) {
         if (okA(c)) return { ...r, why: `敵が割り込んだが、ナチュラルなビッドなのでフリーランと同じく${callText(c)}：${r.why}`, ruleId: r.ruleId || 'late' };
         const c2 = cheapOf(c[1]);
@@ -4569,6 +4569,143 @@
   function isMaj(s) { return s === 'H' || s === 'S'; }
   function gameCall(T) { return gameLevel(T) + T; }
   function keycards(h, T) { return SUITS.filter(s => h.hand[s].includes('A')).length + (h.hand[T].includes('K') ? 1 : 0); }
+  // ------------------------------------------------------------------
+  // RKCB（1430）の後の流れ：切り札のQ（0.5キーカード）とサイドのKを聞く
+  //   返答への次のビッド（切り札のスートのビッドを除いて数える）：1つ上＝切り札のQアスク、2つ上＝サイドのKアスク
+  //   返答で切り札のQの有無が分かっている（2枚Qなし・2枚Qあり）ときは、1つ上＝サイドのKアスク
+  //   Qアスクへの答え：Qなし→いちばん低い代の切り札、Qあり→サイドのKのあるスートを安い方から（なければ6の代の切り札）
+  //   Kアスクへの答え：切り札以外のKのあるスートを安い方から（なければいちばん低い代の切り札）
+  //   どちらもコントロールの紹介ですでに示したスートのKは言わない
+  //   足りないキーカード（切り札のQは0.5枚）：1.5枚以上→スラムに行かない、1枚・0.5枚→6の代、0→グランドスラムのトライ
+  //   RKCBの後は、決めた切り札以外ではプレイしない
+  // ------------------------------------------------------------------
+  // 返答の意味（RKCBのビッドから1つ上〜4つ上）：[キーカードの候補, 切り札のQ（true/false/null＝不明）]
+  function rkInfo(ask, resp) {
+    const d = rankOf(resp) - rankOf(ask);
+    return d === 1 ? { opts: [1, 4], q: null } : d === 2 ? { opts: [0, 3], q: null } : d === 3 ? { opts: [2], q: false } : d === 4 ? { opts: [2], q: true } : null;
+  }
+  // callより上で、切り札のスートを除いてn番目のビッド
+  function rkStep(call, T, n) {
+    for (let r = rankOf(call) + 1, i = 0; r < 35; r++) {
+      if (STRAINS[r % 5] === T) continue;
+      if (++i === n) return (Math.floor(r / 5) + 1) + STRAINS[r % 5];
+    }
+    return null;
+  }
+  // callより上で、いちばん低い代の切り札
+  function rkLowT(call, T) { return (levelOf(call) + (STRAINS.indexOf(T) > STRAINS.indexOf(call[1]) ? 0 : 1)) + T; }
+  // 返答が2通り（1・4枚、0・3枚）のとき：自分の枚数と合わせて3枚未満になるなら多い方
+  //   （パートナーの点数の上限が多い方の最低限（k枚＝4k−1点）に届かなければ少ない方）
+  function rkPartnerKeys(myK, opts, pMax = 40) {
+    return opts.length > 1 && myK + opts[0] < 3 && myK + opts[1] <= 5 && pMax >= 4 * opts[1] - 1 ? opts[1] : opts[0];
+  }
+  // 聞いた側の状況：o = { T, ask（RKCBのビッド）, resp, pLen（パートナーが示した切り札の枚数）, total（合計点の目安） }
+  function rkState(h, o) {
+    const info = rkInfo(o.ask, o.resp), myK = keycards(h, o.T);
+    const pK = rkPartnerKeys(myK, info.opts, o.pMax);
+    const kMiss = Math.max(0, 5 - myK - pK);
+    const fit10 = h.len[o.T] + o.pLen >= 10; // 10枚以上のフィットなら切り札のQはなくてもよい
+    const q = h.hand[o.T].includes('Q') || fit10 || info.q === true ? true : info.q === false ? false : null;
+    const qStep = info.q === null ? rkStep(o.resp, o.T, 1) : null;
+    const kStep = rkStep(o.resp, o.T, info.q === null ? 2 : 1);
+    const note = `自分${myK}枚＋パートナー${pK}枚＝キーカード${myK + pK}枚` + (q === true ? '・切り札のQあり' : q === false ? '・切り札のQなし' : '');
+    return { info, myK, pK, kMiss, q, qStep, kStep, note, fit10 };
+  }
+  // 聞いた側の1回目（返答を聞いた後）
+  function rkFirst(h, o) {
+    const { T, resp } = o, s = rkState(h, o), six = '6' + T, seven = '7' + T;
+    const P = why => ({ call: 'P', why });
+    const stop = why => {
+      if (resp[1] === T) return P(`${why}ので${callText(resp)}でパス`);
+      const lo = rkLowT(resp, T);
+      if (levelOf(lo) <= 5) return { call: lo, why: `${why}ので${callText(lo)}で止める` };
+      return { call: six, why: `${why}が、5の代の${JA_SUIT[T]}で止められないので${callText(six)}` };
+    };
+    if (s.kMiss >= 2) return stop(`${s.note}で、キーカードが2枚以上足りない`);
+    if (s.q !== null) {
+      const miss = s.kMiss + (s.q ? 0 : 0.5);
+      if (miss >= 1.5) return stop(`${s.note}で、キーカードが1.5枚足りない（切り札のQは0.5枚）`);
+      if (miss > 0) return { call: six, why: `${s.note}で、足りないキーカードは${miss}枚（切り札のQは0.5枚）なので${callText(six)}` };
+      if (s.kStep && rankOf(s.kStep) < rankOf(six))
+        return { call: s.kStep, why: `${s.note}で、キーカードが全部そろっている。グランドスラムのトライ：${callText(s.kStep)}はサイドのKアスク` };
+      return o.total >= 37 ? { call: seven, why: `${s.note}で、キーカードが全部そろい、合計点も十分（37点以上）なので${callText(seven)}` }
+        : { call: six, why: `${s.note}で、キーカードは全部そろっているがKを聞く余地がないので${callText(six)}` };
+    }
+    // 切り札のQが分からない
+    const noQ = rkLowT(s.qStep, T);
+    if (s.kMiss === 1) {
+      if (levelOf(noQ) >= 6) return { call: six, why: `${s.note}で、キーカードが1枚足りない。Qアスク（${callText(s.qStep)}）をするとQがないとき5の代を超えるので、パートナーにQがあると信じて${callText(six)}` };
+      return { call: s.qStep, why: `${s.note}で、キーカードが1枚足りない。切り札のQがなければ1.5枚足りないので、${callText(s.qStep)}で切り札のQを聞く` };
+    }
+    if (rankOf(s.qStep) < rankOf(six))
+      return { call: s.qStep, why: `${s.note}で、キーカード（Aと切り札のK）は全部そろっている。グランドスラムを考えて${callText(s.qStep)}で切り札のQを聞く` };
+    return { call: six, why: `${s.note}で、キーカードはそろっているが切り札のQを聞く余地がないので${callText(six)}` };
+  }
+  // 聞かれた側：ask＝聞いた側のビッド、shown＝自分がコントロールの紹介で示したスート
+  function rkAnswer(h, o, call, shown) {
+    const { T, resp } = o, info = rkInfo(o.ask, resp), six = '6' + T, seven = '7' + T;
+    const qStep = info.q === null ? rkStep(resp, T, 1) : null;
+    const kStep = rkStep(resp, T, info.q === null ? 2 : 1);
+    const kSuit = (lim) => {
+      for (let r = rankOf(call) + 1; r < rankOf(lim); r++) {
+        const s = STRAINS[r % 5];
+        if (s === 'N' || s === T || shown.includes(s)) continue;
+        if (h.hand[s].includes('K')) return (Math.floor(r / 5) + 1) + s;
+      }
+      return null;
+    };
+    const anyK = SUITS.some(s => s !== T && !shown.includes(s) && h.hand[s].includes('K'));
+    const skip = shown.length ? `（コントロールの紹介で示した${shown.map(s => JA_SUIT[s]).join('・')}は除く）` : '';
+    if (call === qStep) {
+      const hasQ = h.hand[T].includes('Q') || h.len[T] + o.pLen >= 10;
+      if (!hasQ) { const lo = rkLowT(call, T); return { call: lo, why: `${callText(call)}は切り札のQアスク。Qがないので、いちばん低い代の${callText(lo)}` }; }
+      const qWhy = h.hand[T].includes('Q') ? 'Qがある' : '切り札が合わせて10枚以上ある（Qがあるのと同じ）';
+      const k = kSuit(six);
+      if (k) return { call: k, why: `${callText(call)}は切り札のQアスク。${qWhy}ので、Kのあるスートを安い方から：${callText(k)}${skip}` };
+      return { call: six, why: `${callText(call)}は切り札のQアスク。${qWhy}が、${anyK ? '6の代の切り札より下で言えるKがない' : 'サイドのKがない'}ので${callText(six)}${skip}` };
+    }
+    if (call === kStep) {
+      const k = kSuit(seven);
+      if (k && rankOf(k) < rankOf(six)) return { call: k, why: `${callText(call)}はサイドのKアスク。Kのあるスートを安い方から：${callText(k)}${skip}` };
+      if (anyK) return { call: seven, why: `${callText(call)}はサイドのKアスク（グランドスラムのトライ）。Kがあるが6の代の切り札より下で言えないので${callText(seven)}${skip}` };
+      const lo = rkLowT(call, T);
+      return { call: lo, why: `${callText(call)}はサイドのKアスク。Kがないので、いちばん低い代の${callText(lo)}${skip}` };
+    }
+    return { call: 'P', why: 'キーカードを聞いた側がコントラクトを決めたのでパス' };
+  }
+  // 聞いた側の2回目（Qアスク・Kアスクの答えを聞いた後）
+  function rkPlace(h, o, ask, ans) {
+    const { T } = o, s = rkState(h, o), six = '6' + T, seven = '7' + T;
+    const P = why => ({ call: 'P', why });
+    const to6 = why => ans === six ? P(`${why}ので${callText(six)}でパス`) : { call: six, why: `${why}ので${callText(six)}` };
+    if (ans[1] === 'N' || rankOf(ans) >= rankOf(seven)) return P('パートナーがコントラクトを決めたのでパス');
+    let q = s.q, shownK = null, noK = false;
+    if (ask === s.qStep) {
+      const lo = rkLowT(ask, T);
+      if (ans === lo) q = levelOf(lo) >= 6 ? q : false;
+      else { q = true; if (ans[1] === T) noK = true; else shownK = ans[1]; }
+      if (q === false) {
+        const miss = s.kMiss + 0.5;
+        if (miss >= 1.5) return P(`${s.note.replace('・切り札のQなし', '')}で、パートナーに切り札のQもない（1.5枚足りない）ので${callText(ans)}でパス`);
+        return to6(`${s.note}で、パートナーに切り札のQはないが足りないのは0.5枚だけな`);
+      }
+      if (s.kMiss > 0) return to6(`パートナーに切り札のQがあり、足りないキーカードは1枚だけな`);
+    } else {
+      if (ans[1] === T) noK = true; else shownK = ans[1];
+    }
+    if (q === null) return to6(`${s.note}な`);
+    // キーカードと切り札のQが全部そろっている：グランドスラムを決める
+    //   自分にKがなく2枚以上あるスートで、パートナーがKを持っていないと分かったら6の代
+    const lim = shownK ? ans : ask === s.qStep ? six : seven; // 答えより安く言えたのに言わなかったスートのKはない
+    const denied = SUITS.filter(x => x !== T && !(o.shown || []).includes(x) && rankOf(rkLowT(ask, x)) < rankOf(lim));
+    const hole = SUITS.find(x => x !== T && h.len[x] >= 2 && !h.hand[x].includes('K') && denied.includes(x));
+    if (hole) return to6(`キーカードと切り札のQは全部そろったが、${JA_SUIT[hole]}のKがない`);
+    // パートナーがKを示しても、自分にAもKもない2枚以上のスート（Kがあるか分からない）が残っていれば37点以上
+    const weak = SUITS.find(x => x !== T && x !== shownK && h.len[x] >= 2 && !/[AK]/.test(h.hand[x]));
+    const need = shownK && !weak ? 35 : 37;
+    if (o.total >= need) return { call: seven, why: `キーカードと切り札のQが全部そろい${shownK ? `、パートナーに${JA_SUIT[shownK]}のKもあり` : ''}、合計点も十分（${need}点以上）なので${callText(seven)}` };
+    return to6(`キーカードと切り札のQは全部そろったが、合計点が足りない（${need}点未満）`);
+  }
   // パートナーのスートのショートは加点しない
   function strengthFor(h, T, c) {
     let v = h.dp(T, c.partner[T][0]);
@@ -4641,8 +4778,8 @@
   function slamInterpret(st, before, call, me) {
     if (call === 'P') return;
     const T = st.T, G = gameCall(T);
-    if (st.rk && st.rk.asker !== me && !st.rk.resp) { st.rk.resp = call; return; }
-    if (st.rk && st.rk.resp && st.rk.asker === me && !st.rk.placed) { st.rk.placed = call; return; }
+    if (st.rk && st.rk.asker !== me && !st.rk.resp) { st.rk.resp = call; st.rk.log = []; return; }
+    if (st.rk && st.rk.resp) { st.rk.log.push(call); return; }
     if (call === '4N') { st.rk = { asker: me }; return; }
     if (call[1] === 'N') { st.ntSign = true; return; }
     if (call[1] === T) { if (rankOf(call) < rankOf(G)) { st.interest[me]++; st.shown[me] = Math.max(st.shown[me], 1); } return; }
@@ -4663,7 +4800,6 @@
     const P = why => ({ call: 'P', why });
     if (st.ntSign) return P('3NTに決まったのでパス');
     if (st.rk) {
-      if (st.rk.placed) return P('キーカードを聞いた側がコントラクトを決めたのでパス');
       if (st.rk.asker === pa && !st.rk.resp) {
         const k = keycards(h, T), q = h.hand[T].includes('Q');
         // ボイドがあるとき：キーカードが偶数（2・4枚）→ 5NT、奇数（1・3枚）→ 6のレベルでボイドのスート
@@ -4678,27 +4814,34 @@
         const call = (k === 1 || k === 4) ? '5C' : (k === 0 || k === 3) ? '5D' : k === 2 ? (q ? '5S' : '5H') : '5C';
         return { call, why: `RKCB（1430）への答え：キーカード（4枚のAと${JA_SUIT[T]}のK）が${k}枚${k === 2 ? (q ? '・切り札のQあり' : '・切り札のQなし') : ''}なので${callText(call)}` };
       }
-      if (st.rk.asker === me && st.rk.resp) {
-        const resp = st.rk.resp, myK = keycards(h, T);
-        const voidResp = resp === '5N' || resp[0] === '6';
-        const opts = { '5C': [1, 4], '5D': [0, 3], '5H': [2], '5S': [2], '5N': [2, 4] }[resp] || (resp[0] === '6' ? [1, 3] : [1]);
-        let pK = opts[0];
-        if (opts.length > 1 && myK + opts[0] < 3 && myK + opts[1] <= 5) pK = opts[1];
-        const missing = 5 - myK - pK;
-        const qKnown = resp === '5S' || h.hand[T].includes('Q') || h.len[T] + c.partner[T][0] >= 10;
+      if (st.rk.resp) {
+        const resp = st.rk.resp, log = st.rk.log;
         const total = strengthFor(h, T, c) + c.partner.hcp[0];
-        const five = '5' + T, six = '6' + T, seven = '7' + T;
-        const note = `自分${myK}枚＋パートナー${pK}枚＝キーカード${myK + pK}枚${voidResp ? '（パートナーはボイドあり）' : ''}`;
-        if (lb === six && missing > 0) return P(`${note}。パートナーの答えが${callText(six)}なのでパス`);
-        if (missing >= 2) {
-          if (legal(five, seq)) return { call: five, why: `${note}で2枚以上足りないので${callText(five)}で止める` };
-          if (lb === five) return P(`${note}で2枚以上足りないのでパス`);
-          return { call: six, why: `${note}。5のレベルで止められないので${callText(six)}` };
+        const o = { T, ask: '4N', resp, pLen: c.partner[T][0], pMax: c.partner.hcp[1], total, shown: st.ctrl[pa] };
+        const voidResp = resp === '5N' || resp[0] === '6';
+        if (!voidResp && !(isBid(resp) && rkInfo('4N', resp))) return lb && levelOf(lb) >= 6 ? P('スラムに決まったのでパス') : P('RKCBの後の流れが分からないのでパス');
+        if (st.rk.asker === me && log.length === 0 && !voidResp) return rkFirst(h, o);
+        if (st.rk.asker === pa && log.length === 1 && !voidResp) return rkAnswer(h, o, log[0], st.ctrl[me]);
+        if (st.rk.asker === me && log.length === 2 && !voidResp && log[0][1] !== T) return rkPlace(h, o, log[0], log[1]);
+        if (st.rk.asker === me && log.length === 0) {
+          // ボイドを示す返答の後
+          const myK = keycards(h, T), opts = resp === '5N' ? [2, 4] : [1, 3];
+          const pK = rkPartnerKeys(myK, opts, c.partner.hcp[1]), missing = 5 - myK - pK;
+          const five = '5' + T, six = '6' + T, seven = '7' + T;
+          const note = `自分${myK}枚＋パートナー${pK}枚＝キーカード${myK + pK}枚（パートナーはボイドあり）`;
+          if (lb === six && missing > 0) return P(`${note}。パートナーの答えが${callText(six)}なのでパス`);
+          if (missing >= 2) {
+            if (legal(five, seq)) return { call: five, why: `${note}で2枚以上足りないので${callText(five)}で止める` };
+            return { call: six, why: `${note}。5の代で止められないので${callText(six)}` };
+          }
+          const qKnown = h.hand[T].includes('Q') || h.len[T] + c.partner[T][0] >= 10;
+          if (missing === 0 && qKnown && total >= 37)
+            return { call: seven, why: `${note}で全部そろい、切り札のQもあり、合計点も十分（37点以上）なのでグランドスラム` };
+          if (lb === six) return P(`${note}。パートナーの答えが${callText(six)}なのでパス`);
+          return { call: six, why: `${note}${missing ? 'で足りないのは1枚だけ' : 'で全部そろっている（グランドスラムは確実ではない）'}なのでスモールスラム` };
         }
-        if (missing === 0 && qKnown && total >= 37)
-          return { call: seven, why: `${note}で全部そろい、切り札のQもあり、合計点も十分（37点以上）なのでグランドスラム` };
-        return { call: six, why: `${note}${missing ? 'で足りないのは1枚だけ' : 'で全部そろっている（グランドスラムは確実ではない）'}なのでスモールスラム` };
       }
+      return P('キーカードを聞いた側がコントラクトを決めたのでパス');
     }
     if (lb && levelOf(lb) >= 6) return P('スラムに決まったのでパス');
     // 自分がスラムトライ（ショート・コントロール）をした後、パートナーがゲームで止めたら従う（合計33点以上確実なら3回目以降の見直しで続ける）
@@ -4947,6 +5090,7 @@
     if (seq.some((x, i) => x === '2N' && seq[i + 1] === '3D' && seq[i + 2] === '3H' && seq[i + 3] === '3S' && seq[i + 4] === '3N')) return null;
     const st = ctx.slam, p = ctx.partner;
     if (st.rk || st.ntSign) return null;
+    if (/(^| )1N 2C 2[HS] 4D/.test(seq.join(' '))) return null; // 1NT-2♣-2M-4♦（RKCB）の後はQアスク・Kアスクの約束どおりに進める
     // フィット：自分の枚数＋パートナーが示した枚数で8枚以上（パートナーが今ビッドしたスートに自分が6枚以上も）
     let fit = st.active ? st.T : null;
     if (!fit) for (const s of ['S', 'H', 'D', 'C']) {
