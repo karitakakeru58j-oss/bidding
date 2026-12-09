@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.6';
+  const ENGINE_VERSION = '0.38.7';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -3509,10 +3509,15 @@
     const O = M === 'H' ? 'S' : 'H';
     R('1D 2C 2D 2' + M, '3' + M, h => h.len[M] >= 4, { [M]: [4, 13] }, `${JA_SUIT[M]}4枚あるので3${SYM[M]}`);
     R('1D 2C 2D 2' + M, '3C', h => h.len.C >= 3, { C: [3, 3] }, 'クラブ3枚のサポートがあるので3♣（まだ伝えていないフィット）');
-    R('1D 2C 2D 2' + M, '2N', h => h.stopper(O) && h.stopper(M), { stop: [O, M] }, `${JA_SUIT[O]}と${JA_SUIT[M]}にストッパーがあるので2NT`);
-    R('1D 2C 2D 2' + M, '3D', h => h.len.D >= 6, { D: [6, 13] }, 'ダイヤ6枚以上なので3♦');
-    R('1D 2C 2D 2' + M, '2N', () => true, null, 'ほかに示すことがないので2NT');
+    //   （♦6枚以上は2NTより先：2NTは♣3枚も♦6枚もないことを示す。#70・#191）
+    R('1D 2C 2D 2' + M, '3D', h => h.len.D >= 6, { D: [6, 13], C: [0, 2] }, 'ダイヤ6枚以上なので3♦（クラブ3枚はない）');
+    R('1D 2C 2D 2' + M, '2N', h => h.stopper(O) && h.stopper(M), { stop: [O, M], D: [5, 5], C: [0, 2] }, `${JA_SUIT[O]}と${JA_SUIT[M]}にストッパーがあるので2NT（クラブ3枚・ダイヤ6枚はない）`);
+    R('1D 2C 2D 2' + M, '2N', () => true, { D: [5, 5], C: [0, 2] }, 'ほかに示すことがないので2NT（クラブ3枚・ダイヤ6枚はない）');
   }
+  // 1♦-2♣-2♦-2M-2NT（♣3枚・♦6枚なし）-3♣（♣6枚以上）のオープナー：♣2枚でフィット。スラムに興味があり♦にA・Kがあれば3♦
+  //   （2NTで♦6枚を否定しているので3♦はナチュラルではなく、♣を切り札に決めた♦のコントロールの紹介。#70）
+  R('1D 2C 2D 2M 2N 3C', '3D', (h, c) => h.len.C >= 2 && /[AK]/.test(h.hand.D) && motivation(h, 'C', c) >= 1, { C: [2, 2], agree: 'C', interest: true, ctrl: ['D'], cue: true },
+    'パートナーはクラブ6枚以上。2枚でフィットし、スラムに興味があるので3♦（2NTで♦6枚を否定しているので、♣を切り札に決めた♦のコントロールの紹介）', 'GF');
   // 1♦-2♣-2♦-2NTのオープナー：♣3枚→3♣、それ以外は3NT
   R('1D 2C 2D 2N', '3C', h => h.len.C >= 3, { C: [3, 3] }, 'クラブ3枚のサポートがあるので3♣（まだ伝えていないフィット）');
   R('1D 2C 2D 2N', '3N', () => true, null, 'ほかに示すことがないので3NT');
@@ -4556,6 +4561,13 @@
       if (pard[s][0] >= 4 || bidBy(1) || bidBy(0))
         return { shows: { [s]: [pard[s][0] >= 4 || bidBy(1) ? 3 : Math.max(6, mine[s][0]), 13], agree: s, interest: true }, force: 'GF', rule: null };
     }
+    // GFで、前に否定した枚数を示すことになる自分のスートのリビッド（例：1♦-2♣-2♦-2♠-2NT-3♣-3♦。2NTで♦6枚を否定している）は、
+    //   ナチュラルではなく、パートナーが直前に3の代でビッドした長いスートを切り札に決めたコントロールの紹介（#70）
+    if (ctx.gf && isBid(call) && call[1] !== 'N' && levelOf(call) <= 4) {
+      const s = call[1], mine = ctx.self, pard = ctx.partner, pl = seqBefore[seqBefore.length - 1];
+      if (mine[s][0] >= 4 && mine[s][1] < Math.min(mine[s][0] + 1, 6) && isBid(pl) && pl[1] !== 'N' && pl[1] !== s && levelOf(pl) === 3 && pard[pl[1]][0] >= 5)
+        return { shows: { agree: pl[1], interest: true, ctrl: [s], cue: true }, force: 'GF', rule: null };
+    }
     if (isBid(call) && call[1] !== 'N') {
       const s = call[1];
       const mine = ctx.self, pard = ctx.partner;
@@ -4616,9 +4628,11 @@
         const fitS = SUITS.filter(s => know[0][s][0] + know[1][s][0] >= 8)
           .sort((a, b) => (isMaj(b) - isMaj(a)) || (know[0][b][0] + know[1][b][0]) - (know[0][a][0] + know[1][a][0]));
         const pl = seq[i - 1], plSuit = isBid(pl) && pl[1] !== 'N' && levelOf(pl) >= 3 ? pl[1] : null;
-        //   フィットがなくても、パートナーの3の代以上のスートのビッド（3の代で初めて出たスートを除く）はそのスートを切り札にしたRKCB
-        const newSuit3 = plSuit && levelOf(pl) === 3 && !seq.slice(0, i - 1).some(x => isBid(x) && x[1] === plSuit);
-        const T = plSuit && fitS.includes(plSuit) ? plSuit : fitS[0] || (plSuit && !newSuit3 ? plSuit : null);
+        //   示した枚数で8枚に届かなくても、パートナーが自分のスートをレイズした（3の代以上）か、パートナーの4の代以上のスートのビッド
+        //   （3NTより上）はそのスートを切り札にしたRKCB。パートナーが自分のスートを3の代でリビッドしたり新しいスートを言った後の4NTは、
+        //   フィットがあれば安いビッドでスラムへの興味を示せるので、定量的（#128・#191）
+        const iBid = plSuit && seq.slice(0, i - 1).some((x, k) => k % 2 === me && isBid(x) && x[1] === plSuit);
+        const T = plSuit && fitS.includes(plSuit) ? plSuit : fitS[0] || (plSuit && (iBid || levelOf(pl) >= 4) ? plSuit : null);
         if (T) {
           Object.assign(slam, { T, active: true, agreeIdx: i, rk: { asker: me } });
           gf = true; forcing = false;
@@ -5077,8 +5091,9 @@
     }
     // パートナーの定量的な4NT（フィットが見つかっていない4NT＝6NTへの招待）：示した範囲の上半分なら6NT
     if (seq.length >= 2 && seq[seq.length - 1] === '4N' && ctx.slam.quant === 1 - seq.length % 2 && legal('6N', seq)) {
-      const lo = self.hcp[0], hi = self.hcp[1] >= 30 ? lo + 2 : self.hcp[1];
-      if (h.rawHcp >= (lo + hi) / 2) return { call: '6N', why: `パートナーの4NT（6NTへの招待）に、示した範囲（${fmt(lo)}〜${fmt(hi)}点）の上の方（${h.rawHcp}点）なので6NT` };
+      // 範囲の上限は実際的に下限＋6点まで（オープナーの11.5〜21点なら11.5〜17.5点）。長いスートの点も数える（補正込みの点数）
+      const lo = self.hcp[0], hi = self.hcp[1] >= 30 ? lo + 2 : Math.min(self.hcp[1], lo + 6);
+      if (h.adj >= (lo + hi) / 2) return { call: '6N', why: `パートナーの4NT（6NTへの招待）に、示した範囲（${fmt(lo)}〜${fmt(hi)}点）の上の方（${fmt(h.adj)}点）なので6NT` };
       return { call: 'P', why: `パートナーの4NT（6NTへの招待）に、示した範囲の下の方なのでパス` };
     }
     // 伝えていない枚数を伝える：自分が示したスートに、示した枚数より多い枚数（6枚以上、または2つ目のスートの5枚目）があり、
@@ -5264,7 +5279,7 @@
       }
       if (totNT >= 33 && (!fit || !isMaj(fit)) && legal('6N', seq)) return { call: '6N', why: `${txt(totNT, h.adj)}でスラムがほぼ確定なので6NT` };
       // 2/1 GF（1M-2X・1♦-2♣）でフィットがなく3NTにしようとしたが、18点以上（GFの2NT・3NTより強い）：定量的な4NT（6NTへの招待）
-      if (call === '3N' && !fit && !st.active && ctx.gf && (tw1(seq) || (seq[0] === '1D' && seq[1] === '2C')) && totNT < 33 && SUITS.every(s => h.len[s] >= 2) && h.rawHcp >= 18 && legal('4N', seq)) {
+      if (call === '3N' && !fit && !st.active && ctx.gf && (tw1(seq) || (seq[0] === '1D' && seq[1] === '2C')) && totNT < 33 && SUITS.every(s => h.len[s] >= 2 || (p[s][0] >= 5 && /^[AKQ]$/.test(h.hand[s]))) && h.rawHcp >= 18 && legal('4N', seq)) {
         let q = null; try { q = interpret(seq, '4N', { self: ctx.self, partner: ctx.partner, gf: ctx.gf }); } catch (e) { q = null; }
         if (!(q && q.rule)) return { call: '4N', why: `フィットがなく、18点以上（${h.rawHcp}点。${txt(totNT, h.adj)}）なので3NTではなく4NT（定量的：6NTへの招待）` };
       }
