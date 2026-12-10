@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.8';
+  const ENGINE_VERSION = '0.38.9';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2133,10 +2133,13 @@
       const natOpp = s2 => { const c2 = cheapOf(s2); return c2 && naturalOppSuitBid(auction.concat(c2), auction.length); };
       // パートナーの枚数：パートナーが先にビッドしたスートは4枚、自分のスートのレイズは3枚を最低として数える
       const firstOf = s => auction.findIndex((c, i) => isBid(c) && c[1] === s && mine(i));
+      // 敵のオープンの後のパートナーの最初のスートのビッド（オーバーコール）は5枚以上
+      const oi0 = auction.findIndex(c => c !== 'P');
+      const pOC = oppOpened && pFirst > oi0 && isBid(auction[pFirst]) && auction[pFirst][1] !== 'N' && !oppSuits.includes(auction[pFirst][1]) ? auction[pFirst][1] : null;
       const pLen = s => {
         if (!pSuits.includes(s)) return 0;
         const ctxL = !oppOpened && pk && Array.isArray(pk[s]) ? pk[s][0] : 0;
-        return Math.max(ctxL, seatAt(firstOf(s)) === me ? 3 : 4);
+        return Math.max(ctxL, s === pOC ? 5 : seatAt(firstOf(s)) === me ? 3 : 4);
       };
       const fitLen = s => h.len[s] + pLen(s);
       // 自分たちの1NTオープンに敵が人工的な2スーター（マルチランディーの2♣・2NT）で入ったときは、3NTにストッパーを求めない
@@ -2172,6 +2175,18 @@
           if (h.len[O] >= 4) return out('P', `パートナーのレスポンシブ・ダブルに、${T(O)}が${h.len[O]}枚あるのでパス（ペナルティにする）`);
           const c = cheapOf(Z); if (c && levelOf(c) <= 3) return out(c, `パートナーのレスポンシブ・ダブルに、ほかに言うことがないので${T(Z)}のリビッド（${callText(c)}）`);
           return out('P', 'パートナーのレスポンシブ・ダブルに、言えるビッドがないのでパス');
+        }
+      }
+      // 自分のオーバーコールに、パートナー（最初の行動）が敵のオープンのスートをキュービッド＝サポートのあるインビテーション以上：
+      //   最低限ならオーバーコールのスートの一番安い代、余裕があれば（合わせて25点以上）ゲーム
+      {
+        const oi = auction.findIndex(c => c !== 'P');
+        const my = myFirst >= 0 ? auction[myFirst] : null, pc = auction[n - 2];
+        if (oppOpened && n >= 2 && auction[n - 1] === 'P' && pFirst === n - 2 && pFirst === myFirst + 2 && isBid(pc) && !mine(oi) && my && isBid(my) && myFirst > oi
+          && my[1] !== 'N' && !oppSuits.includes(my[1]) && pc[1] === auction[oi][1] && auction.slice(myFirst + 1).filter((c, k) => mine(myFirst + 1 + k) && seatAt(myFirst + 1 + k) === me).every(c => c === 'P')) {
+          const Z = my[1], g = gameCall(Z), c = cheapOf(Z), tt = h.adj + 10;
+          if (tt >= 25 && okA(g)) return out(g, `パートナーのキュービッド（${T(Z)}のサポートがあるインビテーション以上）に、余裕がある（自分${fmt(h.adj)}点＋パートナーの最低10点）のでゲーム`);
+          if (c) return out(c, `パートナーのキュービッド（${T(Z)}のサポートがあるインビテーション以上）に、最低限なので${callText(c)}`);
         }
       }
       // パートナーのダブルはペナルティとしてパス
@@ -2213,6 +2228,12 @@
         const onlyGame = !lastByOpp;
         // フィットしたスート（メジャー優先、長い方）
         const fits = SUITS.filter(s => pSuits.includes(s) && fitLen(s) >= 8 && h.len[s] >= 3).sort((a, b) => fitLen(b) - fitLen(a) || (isMaj(b) - isMaj(a)));
+        // パートナーのオーバーコールにまだ自分が何も言っていない：サポートのあるインビテーション以上（ダミーポイント10点以上）は、
+        //   敵のオープンのスートのキュービッド（ゲームより下で使えるとき）
+        if (pOC && lastByOpp && fits.includes(pOC) && h.len[pOC] >= (isMaj(pOC) ? 3 : 4) && !auction.some((c, i) => c !== 'P' && seatAt(i) === me)) {
+          const dp = h.dp(pOC, 5), oS = auction[oi0][1], cue = cheapOf(oS), g = gameCall(pOC);
+          if (dp >= 10 && tot < 25 && cue && rankOf(cue) < rankOf(g)) return out(cue, `${tag}パートナーの${T(pOC)}（オーバーコール）に${h.len[pOC]}枚のサポートがあり、インビテーション以上の強さ（ダミーポイント${fmt(dp)}点）なので、敵のオープンのスートのキュービッド（${callText(cue)}）`);
+        }
         for (const s of fits) {
           if (tot >= gameNeed(s) && okA(gameCall(s)) && levelOf(cheapOf(s)) <= gameLevel(s)) return out(gameCall(s), `${tag}${T(s)}に${fitLen(s)}枚以上のフィットがあり、ゲームの強さ${pts}があるので${callText(gameCall(s))}`);
           const c = cheapOf(s);
