@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.11';
+  const ENGINE_VERSION = '0.39.0';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1512,6 +1512,319 @@
       return null;
     }
     return { afterOpen, protect };
+  })();
+
+  // ===== 自分たちの1NTオープンに敵が介入した後（ユース2011 寺本直志「1NTオーバーコールに対して」「ARTオーバーコールに対して」） =====
+  //   2の代のナチュラル（として扱う介入）：レーベンソール、X＝テイクアウト、キュービッド＝ストッパーのないステイマン、
+  //     2NT→3♣→キュービッド＝ストッパーのあるステイマン、すぐの3NT＝ストッパーなし、2NT→3NT＝ストッパーあり（FADS）
+  //   2♣＝両メジャー：X＝ペナルティ狙い、2♦＝ナチュラル、2♥＝両マイナーのインビ、2♠＝両マイナーのGF、2NT＝レーベンソール、
+  //     3m＝GF、3M＝スプリンター（マイナー5-5）、3NT＝to play、4♦・4♥＝テキサス
+  //   3の代：X＝ステイマンの代わり、3NT＝パワー、3の代のスート＝5枚以上GF
+  //   敵の介入の意味はこちらのマルチランディーと同じとする：2♦（どちらかのメジャー）はナチュラルの2♦と同じに扱い、
+  //   2♥・2♠（メジャーとマイナー）はそのメジャーの1スーターと同じに扱い、2NT（両マイナー）はX＝ペナルティ狙い（私の判断）
+  const NTI = (() => {
+    const T = s => JA_SUIT[s];
+    const honors = (h, s) => (h.hand[s].match(/[AKQJT]/g) || []).length;
+    const goodStack = (h, s) => h.len[s] >= 4 && honors(h, s) >= 2 && h.top3(s) >= 1;
+    const higher = (a, b) => STRAINS.indexOf(a) > STRAINS.indexOf(b);
+    function kindOf(oc) {
+      if (oc === '2C') return { k: 'bm', O: null };
+      if (oc === '2D') return { k: 'nat', O: 'D', multi: true };
+      if (oc === '2H' || oc === '2S') return { k: 'nat', O: oc[1] };
+      if (oc === '2N') return { k: 'mn', O: null };
+      if (/^3[CDHS]$/.test(oc)) return { k: 'nat3', O: oc[1] };
+      return null;
+    }
+    function pick(h, A, oc, ok, cheapOf) {
+      const K = kindOf(oc);
+      if (!K) return null;
+      // 強さはHCPを中心に（長さの補正は1.5点まで割り引く）
+      const O = K.O, L = h.len, raw = h.rawHcp, v = Math.max(raw, h.adj - 1.5), n = A.length;
+      const B = (call, why) => call && ok(call) ? { call, why } : null;
+      const P = why => ({ call: 'P', why });
+      const majs = ['S', 'H'].filter(s => s !== O);
+      const stopO = O ? (K.multi || h.stopper(O)) : false;
+      const cue = O ? (levelOf(oc) + 1) + O : null;
+      const longer = arr => arr.slice().sort((a, b) => L[b] - L[a] || STRAINS.indexOf(b) - STRAINS.indexOf(a))[0];
+      const M4 = majs.filter(s => L[s] >= 4);
+      const stopBM = h.stopper('H') && h.stopper('S');
+      let r;
+      // ステイマン（キュービッド）への答えの後のレスポンダー
+      const afterAns = ans => {
+        if (!isBid(ans)) return null;
+        const s = ans[1];
+        if (s === 'N') return P('パートナーの3NTでパス');
+        if (isMaj(s) && L[s] >= 4) return levelOf(ans) <= 3 ? B('4' + s, `パートナーの${T(s)}4枚にフィットしたので4${SYM[s]}`) : P(`パートナーの${T(s)}にフィットしたのでパス`);
+        if (isMaj(s)) {
+          const o = majs.find(x => x !== s && L[x] >= 4);
+          if (o && (r = B(cheapOf(o) && levelOf(cheapOf(o)) === 3 ? cheapOf(o) : null, `パートナーは${T(s)}4枚。こちらは${T(o)}4枚なので${callText(cheapOf(o))}`))) return r;
+          return B('3N', `${T(s)}のフィットがないので3NT`) || P('パス');
+        }
+        // オープナーの4m（ストッパーも4枚のメジャーもない）
+        if (L[s] >= 3 && v >= 12 && (r = B('5' + s, `パートナーの${T(s)}に${L[s]}枚、余裕がある（${fmt(v)}点）ので5${SYM[s]}`))) return r;
+        return P(`パートナーの${callText(ans)}でパス`);
+      };
+      // ---------- レスポンダーの1回目 ----------
+      if (n === 0) {
+        if (K.k === 'nat') {
+          const M6 = majs.find(s => L[s] >= 6);
+          if (M6 && v >= 10 && (r = B(M6 === 'H' ? '4D' : '4H', `${T(M6)}${L[M6]}枚でゲームの強さ（${fmt(v)}点）なのでテキサス（4${SYM[M6]}へのトランスファー）`))) return r;
+          if (!K.multi && goodStack(h, O) && !M4.length && v >= 8 && v < 12) return P(`敵の${T(O)}に良い${L[O]}枚があるので、パスしてオープナーのテイクアウト・ダブルを待つ（ペナルティにしたい）`);
+          // テイクアウト・ダブルの形（敵のスートが1枚以下、ほかの3スートが3枚以上）は、ゲームの強さでもダブルから
+          if (v >= 8 && L[O] <= 1 && SUITS.every(s => s === O || L[s] >= 3) && (r = B('X', `${T(O)}が${L[O]}枚で、ほかのスートがそろっている（テイクアウト・ダブルの形）。${v >= 10 ? 'ゲームの強さ' : 'インビテーション以上'}（${fmt(v)}点）なのでダブル`))) return r;
+          if (v >= 10) {
+            const M5 = longer(majs.filter(s => L[s] >= 5));
+            if (M5 && (r = B('3' + M5, `${T(M5)}${L[M5]}枚でゲームの強さ（${fmt(v)}点）なので3${SYM[M5]}（5枚以上・ゲームフォーシング）`))) return r;
+            if (M4.length) {
+              if (stopO && (r = B('2N', `4枚のメジャー（${M4.map(T).join('・')}）と${T(O)}のストッパーがあり、ゲームの強さなので2NT（レーベンソール）。3♣の後にキュービッド（ストッパーのあるステイマン）`))) return r;
+              if (r = B(cue, `4枚のメジャーがあり${T(O)}のストッパーがない、ゲームの強さなので${callText(cue)}（キュービッド＝ストッパーのないステイマン）`)) return r;
+            }
+            const m5 = longer(['C', 'D'].filter(s => s !== O && L[s] >= 5));
+            if (m5 && !stopO && (r = B('3' + m5, `${T(O)}のストッパーがなく${T(m5)}${L[m5]}枚があるので3${SYM[m5]}（5枚以上・ゲームフォーシング）`))) return r;
+            if (stopO && (r = B('2N', `4枚のメジャーがなく${T(O)}のストッパーがある、ゲームの強さなので2NT（レーベンソール）。3♣の後に3NT`))) return r;
+            if (r = B('3N', `4枚のメジャーも${T(O)}のストッパーもない、ゲームの強さなので3NT（すぐの3NT＝ストッパーなし）`)) return r;
+          }
+          if (v >= 8) {
+            const hi = longer(SUITS.filter(s => s !== O && higher(s, O) && L[s] >= 5));
+            if (hi && (r = B('2N', `${T(hi)}${L[hi]}枚でインビテーションの強さ（${fmt(v)}点）なので2NT（レーベンソール）。3♣の後に3${SYM[hi]}（インビテーション）`))) return r;
+            if (r = B('X', `インビテーション以上の強さ（${fmt(v)}点）があるのでダブル（テイクアウト。競り合い以上の強さ）`)) return r;
+          }
+          const L2 = longer(SUITS.filter(s => s !== O && higher(s, O) && L[s] >= 5));
+          if (L2 && v >= 3 && (r = B('2' + L2, `${T(L2)}${L[L2]}枚なので2${SYM[L2]}（5枚以上・競り合い）`))) return r;
+          const lo = longer(SUITS.filter(s => s !== O && !higher(s, O) && L[s] >= 6));
+          if (lo && v >= 3 && (r = B('2N', `${T(lo)}${L[lo]}枚の弱い手なので2NT（レーベンソール）。3♣の後に${lo === 'C' ? 'パス' : '3' + SYM[lo]}でサインオフ`))) return r;
+          if (v >= 6 && L[O] <= 2 && SUITS.every(s => s === O || L[s] >= 3) && (r = B('X', `${T(O)}が短く、ほかのスートがそろっているので競り合いのダブル（テイクアウト）`))) return r;
+          return P('競り合いで言えるスート・強さがないのでパス');
+        }
+        if (K.k === 'bm') {
+          const M6 = ['S', 'H'].find(s => L[s] >= 6);
+          if (M6 && v >= 10 && (r = B(M6 === 'H' ? '4D' : '4H', `${T(M6)}${L[M6]}枚でゲームの強さ。敵が4枚以上持っていることを承知で4${SYM[M6]}をプレイするのでテキサス`))) return r;
+          const st1 = (h.stopper('H') && L.S >= 3) || (h.stopper('S') && L.H >= 3);
+          const mm = L.C >= 4 && L.D >= 4;
+          if (v >= 10) {
+            if (L.C >= 5 && L.D >= 5) { const sh = L.H <= L.S ? 'H' : 'S'; if (L[sh] <= 1 && (r = B('3' + sh, `マイナー5-5以上でゲームの強さ、${T(sh)}が${L[sh]}枚なので3${SYM[sh]}（スプリンター）`))) return r; }
+            if ((stopBM || st1) && (r = B('3N', `両メジャーにストッパー（または片方にストッパーともう片方に3枚）があり、ゲームの強さなので3NT`))) return r;
+            const m5 = longer(['C', 'D'].filter(s => L[s] >= 5));
+            if (m5 && (r = B('3' + m5, `${T(m5)}${L[m5]}枚でゲームの強さなので3${SYM[m5]}（ナチュラル・ゲームフォーシング）`))) return r;
+            if (mm && (r = B('2S', `マイナー4-4以上でゲームの強さなので2♠（両マイナー・ゲームフォーシング）`))) return r;
+            if (r = B('X', `ゲームの強さ（${fmt(v)}点）があるのでダブル（ペナルティ狙い。この後のダブルはペナルティ）`)) return r;
+          }
+          if (v >= 8) {
+            if (mm && (r = B('2H', `マイナー4-4以上でインビテーションの強さなので2♥（両マイナー・インビテーション）`))) return r;
+            if (r = B('X', `8点以上（${fmt(v)}点）あるのでダブル（ペナルティ狙い。この後のダブルはペナルティ）`)) return r;
+          }
+          if (L.D >= 5 && v >= 3 && (r = B('2D', `♦${L.D}枚なので2♦（ナチュラル・競り合い）`))) return r;
+          if (L.C >= 6 && v >= 3 && (r = B('2N', `♣${L.C}枚の弱い手なので2NT（レーベンソール）。3♣の後にパス`))) return r;
+          return P('競り合いで言えるスート・強さがないのでパス');
+        }
+        if (K.k === 'mn') {
+          const M6 = ['S', 'H'].find(s => L[s] >= 6), M5 = longer(['S', 'H'].filter(s => L[s] >= 5));
+          if (M6 && v >= 10 && (r = B('4' + M6, `${T(M6)}${L[M6]}枚でゲームの強さなので4${SYM[M6]}`))) return r;
+          if (v >= 10 && h.stopper('C') && h.stopper('D') && (r = B('3N', `両マイナーにストッパーがあり、ゲームの強さなので3NT`))) return r;
+          if (M5 && v >= 4 && v < 10 && (r = B('3' + M5, `${T(M5)}${L[M5]}枚なので3${SYM[M5]}（競り合い）`))) return r;
+          if (v >= 8 && (r = B('X', `8点以上（${fmt(v)}点）あるのでダブル（ペナルティ狙い。この後のダブルはペナルティ）`))) return r;
+          return P('競り合いで言えるスート・強さがないのでパス');
+        }
+        // 3の代の介入
+        if (goodStack(h, O) && v >= 8 && !M4.length) return P(`敵の${T(O)}に良い${L[O]}枚があるので、パスしてオープナーのダブルを待つ`);
+        if (v >= 9) {
+          const M5 = longer(majs.filter(s => L[s] >= 5));
+          if (M5 && v >= 10) {
+            const c = ok('3' + M5) ? '3' + M5 : L[M5] >= 6 ? '4' + M5 : null;
+            if (r = B(c, `${T(M5)}${L[M5]}枚でゲームの強さなので${c && callText(c)}`)) return r;
+          }
+          if (M4.length && (r = B('X', `4枚のメジャー（${M4.map(T).join('・')}）があり、ゲームの見込みがあるのでダブル（ステイマンの代わり）`))) return r;
+          const m5 = longer(['C', 'D'].filter(s => s !== O && L[s] >= 5));
+          if (m5 && !stopO && v >= 10 && (r = B('3' + m5, `${T(m5)}${L[m5]}枚でゲームの強さなので3${SYM[m5]}（5枚以上・ゲームフォーシング）`))) return r;
+          if (r = B('3N', `ゲームの見込みがあるので3NT（ストッパーは約束しない）`)) return r;
+        }
+        return P('3の代で競る形・強さがないのでパス');
+      }
+      // ---------- オープナーの2回目 ----------
+      if (n === 2) {
+        const R = A[0], opp = A[1];
+        if (opp !== 'P') {
+          if ((K.k === 'bm' || K.k === 'mn') && R === 'X' && isBid(opp) && opp[1] !== 'N') {
+            const s = opp[1];
+            if ((L[s] >= 4 || (L[s] >= 3 && honors(h, s) >= 2)) && (r = B('X', `パートナーのダブルの後のダブルはペナルティ：${T(s)}に${L[s]}枚あるのでダブル`))) return r;
+            return P(`${T(s)}をダブルするほど持っていないのでパス（パートナーに任せる）`);
+          }
+          if (R === '2N' && K.k !== 'mn') return P('レーベンソールの2NTの後に敵が競ったのでパス（パートナーに任せる）');
+          return null;
+        }
+        if (R === 'P') {
+          if (K.k === 'nat' && !K.multi && L[O] <= 2 && SUITS.every(s => s === O || L[s] >= 3) && (O !== 'S' || raw >= 16 || L[O] <= 1) && (r = B('X', `${T(O)}が${L[O]}枚なので、パートナーのペナルティを期待してテイクアウト・ダブル`))) return r;
+          if (K.k === 'nat3' && L[O] <= 2 && SUITS.every(s => s === O || L[s] >= 3) && (!isMaj(O) || raw >= 16) && (r = B('X', `${T(O)}が${L[O]}枚なので、パートナーのペナルティを期待してテイクアウト・ダブル`))) return r;
+          return P('パートナーはパス。動く理由がないのでパス');
+        }
+        if (R === '2N' && K.k !== 'mn') return B('3C', 'パートナーの2NTはレーベンソール（3♣へのリレー）なので3♣');
+        if ((R === '4D' || R === '4H') && K.k !== 'mn') { const t = R === '4D' ? '4H' : '4S'; return B(t, `パートナーの${callText(R)}はテキサスなので${callText(t)}`); }
+        if (R === 'X') {
+          if (K.k === 'bm' || K.k === 'mn') return P('パートナーのダブル（ペナルティ狙い）なのでパス');
+          if (K.k === 'nat3') {
+            const m = longer(M4);
+            if (m && (r = B(cheapOf(m), `パートナーのダブル（ステイマンの代わり）に${T(m)}4枚を示す`))) return r;
+            if (goodStack(h, O)) return P(`パートナーのダブルに、${T(O)}に良い${L[O]}枚があるのでパス（ペナルティ）`);
+            return B('3N', 'パートナーのダブル（ステイマンの代わり）に4枚のメジャーがないので3NT') || P('パス');
+          }
+          if (!K.multi && goodStack(h, O)) return P(`パートナーのテイクアウト・ダブルに、${T(O)}に良い${L[O]}枚があるのでパス（ペナルティ）`);
+          const m = longer(M4);
+          if (m && (r = B(cheapOf(m), `パートナーのテイクアウト・ダブルに${T(m)}4枚を示す`))) return r;
+          if (stopO && (r = B(cheapOf('N'), `パートナーのテイクアウト・ダブルに、${T(O)}のストッパーがあるので${callText(cheapOf('N'))}`))) return r;
+          const o = longer(SUITS.filter(s => s !== O));
+          return B(cheapOf(o), `パートナーのテイクアウト・ダブルに一番長い${T(o)}`);
+        }
+        if (O && R === cue && K.k === 'nat') {
+          const m = longer(M4);
+          if (m && (r = B(cheapOf(m), `パートナーのキュービッド（ストッパーのないステイマン）に${T(m)}4枚を示す`))) return r;
+          if (stopO && (r = B('3N', `4枚のメジャーはないが${T(O)}のストッパーがあるので3NT`))) return r;
+          const mi = longer(['C', 'D'].filter(s => s !== O));
+          return B('4' + mi, `4枚のメジャーも${T(O)}のストッパーもないので4${SYM[mi]}`) || B('3N', '3NT');
+        }
+        if (R === '3N') {
+          if (K.k === 'nat' && !stopO) {
+            const mi = longer(['C', 'D'].filter(s => s !== O && L[s] >= 4));
+            if (mi && !(L[O] >= 3 && /[QJ]/.test(h.hand[O])) && (r = B('4' + mi, `パートナーの3NTはストッパーなし。こちらも${T(O)}を止めていないので4${SYM[mi]}`))) return r;
+          }
+          return P('パートナーの3NTでパス');
+        }
+        if (K.k === 'bm') {
+          const mi = longer(['C', 'D']);
+          if (R === '2H') {
+            if (raw >= 16 && stopBM && (r = B('3N', '両マイナーのインビテーションに、最大で両メジャーを止めているので3NT'))) return r;
+            return B(cheapOf(mi), `両マイナーのインビテーションに、長い方の${T(mi)}を選ぶ`);
+          }
+          if (R === '2S') {
+            if (stopBM && (r = B('3N', '両マイナーのゲームフォーシングに、両メジャーを止めているので3NT'))) return r;
+            return B('4' + mi, `両マイナーのゲームフォーシングに、メジャーを止めていないので4${SYM[mi]}`);
+          }
+          if (R === '3H' || R === '3S') {
+            if (stopBM && (r = B('3N', `パートナーのスプリンターに、両メジャーを止めているので3NT`))) return r;
+            return B('5' + mi, `パートナーはマイナー5-5のスプリンター。長い方の${T(mi)}で5${SYM[mi]}`);
+          }
+          if (R === '3C' || R === '3D') {
+            if (stopBM && (r = B('3N', '両メジャーを止めているので3NT'))) return r;
+            return L[R[1]] >= 3 ? B('4' + R[1], `パートナーの${T(R[1])}（ゲームフォーシング）に${L[R[1]]}枚あるので4${SYM[R[1]]}`) : B('3N', '3NT');
+          }
+          if (R === '2D') return P('パートナーの2♦は競り合いなのでパス');
+          return null;
+        }
+        if (K.k === 'mn') {
+          if (/^3[HS]$/.test(R)) return L[R[1]] >= 4 && raw >= 16 ? B('4' + R[1], `パートナーの${T(R[1])}に4枚あり最大なので4${SYM[R[1]]}`) : P('パートナーのビッドは競り合いなのでパス');
+          return R === '3N' || /^4[HS]$/.test(R) ? P('パートナーのビッドでパス') : null;
+        }
+        if (isBid(R) && R[1] !== O && R[1] !== 'N') {
+          const s = R[1];
+          if (levelOf(R) === 2) return P(`パートナーの${callText(R)}は競り合い（5枚以上）なのでパス`);
+          if (levelOf(R) === 3) {
+            if (isMaj(s) && L[s] >= 3 && (r = B('4' + s, `パートナーの${T(s)}（5枚以上・ゲームフォーシング）に${L[s]}枚あるので4${SYM[s]}`))) return r;
+            if (stopO && (r = B('3N', `${T(O)}のストッパーがあるので3NT`))) return r;
+            if (!isMaj(s) && L[s] >= 3 && (r = B('4' + s, `${T(O)}のストッパーがなく、パートナーの${T(s)}に${L[s]}枚あるので4${SYM[s]}`))) return r;
+            return B('3N', '3NT');
+          }
+        }
+        return null;
+      }
+      // ---------- レスポンダーの2回目 ----------
+      if (n === 4) {
+        const R = A[0];
+        if (A[1] !== 'P' || A[3] !== 'P') {
+          if ((K.k === 'bm' || K.k === 'mn') && R === 'X' && isBid(A[1]) && A[2] === 'P' && A[3] === 'P' && A[1][1] !== 'N') {
+            const s = A[1][1];
+            if (L[s] >= 3 && honors(h, s) >= 1 && (r = B('X', `ダブルの後のダブルはペナルティ：${T(s)}に${L[s]}枚あるのでダブル`))) return r;
+            const mi = longer(['C', 'D'].filter(x => L[x] >= 5));
+            if (mi && (r = B(cheapOf(mi), `${T(mi)}${L[mi]}枚なので${callText(cheapOf(mi))}`))) return r;
+            if (v >= 10 && h.stopper(s) && (r = B(cheapOf('N'), `${T(s)}のストッパーがあるので${callText(cheapOf('N'))}`))) return r;
+            return P('パス');
+          }
+          if ((K.k === 'bm' || K.k === 'mn') && R === 'X' && A[2] === 'X' && A[3] === 'P') return P('パートナーのペナルティ・ダブルなのでパス');
+          return null;
+        }
+        const ans = A[2];
+        if (R === 'P' && ans === 'X') {
+          if (O && L[O] >= 4) return P(`パートナーのテイクアウト・ダブルに、${T(O)}が${L[O]}枚あるのでパス（ペナルティ）`);
+          const m = longer(M4) || longer(SUITS.filter(s => s !== O && L[s] >= 5)) || longer(SUITS.filter(s => s !== O));
+          return B(cheapOf(m), `パートナーのテイクアウト・ダブルに${T(m)}`);
+        }
+        if (R === '2N' && ans === '3C' && K.k === 'nat') {
+          if (v < 8) {
+            if (L.C >= 6) return P('♣の長い弱い手なので3♣でパス（サインオフ）');
+            const lo = longer(SUITS.filter(s => s !== O && s !== 'C' && !higher(s, O) && L[s] >= 6));
+            if (lo && (r = B('3' + lo, `${T(lo)}${L[lo]}枚でサインオフ`))) return r;
+            return P('サインオフ');
+          }
+          if (v < 10) {
+            const hi = longer(SUITS.filter(s => s !== O && higher(s, O) && L[s] >= 5));
+            if (hi && (r = B('3' + hi, `${T(hi)}${L[hi]}枚のインビテーション（ノンフォーシング）`))) return r;
+          }
+          if (M4.length && stopO && (r = B(cue, `4枚のメジャーと${T(O)}のストッパーがあるのでキュービッド（ストッパーのあるステイマン）`))) return r;
+          return B('3N', `${T(O)}のストッパーがあるので3NT（サインオフ）`) || null;
+        }
+        if (R === '2N' && ans === '3C' && K.k === 'bm') {
+          if (v < 8) return P('♣の長い弱い手なので3♣でパス（サインオフ）');
+          if (v < 10 && L.D >= 5 && (r = B('3D', `♦${L.D}枚のインビテーション`))) return r;
+          if (h.stopper('H') && !h.stopper('S') && (r = B('3H', '♥のストッパーを示す（♠は不安）'))) return r;
+          if (h.stopper('S') && !h.stopper('H') && (r = B('3S', '♠のストッパーを示す（♥は不安）'))) return r;
+          return B('3N', 'パワーはあるが両メジャーのストッパーがないので3NT');
+        }
+        if (O && R === cue && K.k === 'nat') return afterAns(ans);
+        if (R === 'X' && K.k === 'nat3') return afterAns(ans);
+        if (R === 'X' && K.k === 'nat' && isBid(ans)) {
+          if (v < 8) return P('競り合いのダブル。パートナーの答えでパス');
+          const s = ans[1];
+          if (s !== 'N' && L[s] >= 4) {
+            if (v >= 10 && (r = B(gameCall(s), `パートナーの${T(s)}に${L[s]}枚、ゲームの強さなので${callText(gameCall(s))}`))) return r;
+            if (levelOf(ans) === 2 && (r = B('3' + s, `パートナーの${T(s)}に${L[s]}枚、インビテーションなので3${SYM[s]}`))) return r;
+            return P('パス');
+          }
+          if (s === 'N') return v >= 9 ? B('3N', 'パートナーは15〜17点で敵のスートを止めているので3NT') : P('パス');
+          if (v >= 10) {
+            const M5 = longer(majs.filter(x => L[x] >= 5));
+            if (M5 && (r = B(cheapOf(M5), `${T(M5)}${L[M5]}枚を示す`))) return r;
+            return B('3N', 'ゲームの強さがあるので3NT');
+          }
+          if (stopO && (r = B('2N', `${T(O)}のストッパーがありインビテーションなので2NT`))) return r;
+          return P('パス');
+        }
+        if (/^4[CD]$/.test(ans)) return afterAns(ans);
+        return null;
+      }
+      // ---------- オープナーの3回目（レーベンソールの後） ----------
+      if (n === 6) {
+        if (A[0] !== '2N' || A[2] !== '3C' || A.some((c, i) => i % 2 === 1 && c !== 'P')) return null;
+        const R2 = A[4];
+        if (R2 === '3N') return P('パートナーの3NT（ストッパーあり）でパス');
+        if (K.k === 'nat') {
+          if (R2 === cue) {
+            const m = longer(M4);
+            if (m && (r = B(cheapOf(m), `パートナーのストッパーのあるステイマンに${T(m)}4枚を示す`))) return r;
+            return B('3N', '4枚のメジャーがないので3NT');
+          }
+          if (isBid(R2) && levelOf(R2) === 3 && higher(R2[1], O)) {
+            const s = R2[1];
+            if (raw < 16) return P(`パートナーの${T(s)}のインビテーションに、最低なのでパス`);
+            if (isMaj(s) && L[s] >= 3 && (r = B('4' + s, `パートナーの${T(s)}のインビテーションに、最大で${L[s]}枚あるので4${SYM[s]}`))) return r;
+            if (stopO && (r = B('3N', `パートナーの${T(s)}のインビテーションに、最大で${T(O)}のストッパーがあるので3NT`))) return r;
+            return P('パス');
+          }
+          return P('パートナーのサインオフでパス');
+        }
+        if (K.k === 'bm') {
+          const mi = longer(['C', 'D']);
+          if (R2 === '3D') return raw >= 16 && stopBM ? B('3N', '最大で両メジャーを止めているので3NT') : P('パートナーの♦のインビテーションでパス');
+          if (R2 === '3H') return h.stopper('S') ? B('3N', 'パートナーは♥を止めている。こちらは♠を止めているので3NT') : B('4' + mi, `♠を止めていないので4${SYM[mi]}`);
+          if (R2 === '3S') return h.stopper('H') ? B('3N', 'パートナーは♠を止めている。こちらは♥を止めているので3NT') : B('4' + mi, `♥を止めていないので4${SYM[mi]}`);
+        }
+        return null;
+      }
+      // ---------- レスポンダーの3回目（ストッパーのあるステイマンの答えなど） ----------
+      if (n === 8) {
+        if (A[0] !== '2N' || A[2] !== '3C' || A.some((c, i) => i % 2 === 1 && c !== 'P')) return null;
+        return afterAns(A[6]);
+      }
+      return null;
+    }
+    return { pick };
   })();
 
   // ===== 敵の1NTオープンへの防御：マルチランディー（直後・バランシング） =====
@@ -5468,6 +5781,18 @@
           } catch (e) { x = null; }
           if (x && okA(x.call)) return { call: x.call, why: x.why, source: 'rule', ruleId: 'tox' };
           // ここで決まらない流れは、下の競り合いの判断（LATE）に任せる
+        }
+      }
+      // 自分たちの1NTオープンに敵が介入した後（レーベンソールなど）
+      {
+        const i0 = auction.findIndex(c => c !== 'P');
+        const seatAt = i => SEATS[(d + i) % 4], ns = i => seatAt(i) === 'N' || seatAt(i) === 'S';
+        if (i0 >= 0 && ns(i0) && auction[i0] === '1N' && isBid(auction[i0 + 1] || '')) {
+          const okA = c => legalInAuction(c, auction, dealer);
+          const cheapOf = s => { for (let lv = 1; lv <= 7; lv++) if (okA(lv + s)) return lv + s; return null; };
+          let x = null;
+          try { x = NTI.pick(evaluate(hand), auction.slice(i0 + 2), auction[i0 + 1], okA, cheapOf); } catch (e) { if (typeof process !== "undefined" && process.env.NTI_DEBUG) console.error(e); x = null; }
+          if (x && x.call && (x.call === 'P' || okA(x.call))) return { call: x.call, why: x.why, source: 'rule', ruleId: 'nti' };
         }
       }
       // 敵の1NTオープン（マルチランディー）・4Mのオープン（4NT＝テイクアウト）：敵がその後パスしている間
