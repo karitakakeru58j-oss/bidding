@@ -2135,7 +2135,9 @@
       const firstOf = s => auction.findIndex((c, i) => isBid(c) && c[1] === s && mine(i));
       // 敵のオープンの後のパートナーの最初のスートのビッド（オーバーコール。5枚以上。キュービッドのレイズの判断だけに使う）
       const oi0 = auction.findIndex(c => c !== 'P');
-      const pOC = oppOpened && pFirst > oi0 && isBid(auction[pFirst]) && auction[pFirst][1] !== 'N' && !oppSuits.includes(auction[pFirst][1]) ? auction[pFirst][1] : null;
+      // 敵のスートのオープン（1NTのオープンの後の2の代は約束ごとがあるので除く）に、ジャンプしない（=プリエンプトでない）オーバーコール
+      const pOC = oppOpened && pFirst > oi0 && isBid(auction[oi0]) && auction[oi0][1] !== 'N' && isBid(auction[pFirst]) && auction[pFirst][1] !== 'N' && !oppSuits.includes(auction[pFirst][1])
+        && (() => { const lb = lastBid(auction.slice(0, pFirst)); return !lb || levelOf(auction[pFirst]) === (rankOf('1' + auction[pFirst][1]) > rankOf('1' + lb[1]) ? levelOf(lb) : levelOf(lb) + 1); })() ? auction[pFirst][1] : null;
       const pLen = s => {
         if (!pSuits.includes(s)) return 0;
         const ctxL = !oppOpened && pk && Array.isArray(pk[s]) ? pk[s][0] : 0;
@@ -2232,7 +2234,7 @@
         //   敵のオープンのスートのキュービッド（ゲームより下で使えるとき）
         if (pOC && lastByOpp && h.len[pOC] >= (isMaj(pOC) ? 3 : 4) && !auction.some((c, i) => c !== 'P' && seatAt(i) === me)) {
           const dp = h.dp(pOC, 5), oS = auction[oi0][1], cue = cheapOf(oS), g = gameCall(pOC);
-          if (dp >= 10 && tot < 25 && cue && rankOf(cue) < rankOf(g)) return out(cue, `${tag}パートナーの${T(pOC)}（オーバーコール）に${h.len[pOC]}枚のサポートがあり、インビテーション以上の強さ（ダミーポイント${fmt(dp)}点）なので、敵のオープンのスートのキュービッド（${callText(cue)}）`);
+          if (dp >= 10 && tot < 25 && cue && levelOf(cue) <= 3 && rankOf(cue) < rankOf(g)) return out(cue, `${tag}パートナーの${T(pOC)}（オーバーコール）に${h.len[pOC]}枚のサポートがあり、インビテーション以上の強さ（ダミーポイント${fmt(dp)}点）なので、敵のオープンのスートのキュービッド（${callText(cue)}）`);
         }
         for (const s of fits) {
           if (tot >= gameNeed(s) && okA(gameCall(s)) && levelOf(cheapOf(s)) <= gameLevel(s)) return out(gameCall(s), `${tag}${T(s)}に${fitLen(s)}枚以上のフィットがあり、ゲームの強さ${pts}があるので${callText(gameCall(s))}`);
