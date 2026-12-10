@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.0';
+  const ENGINE_VERSION = '0.39.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -1587,6 +1587,9 @@
           if (v >= 8) {
             const hi = longer(SUITS.filter(s => s !== O && higher(s, O) && L[s] >= 5));
             if (hi && (r = B('2N', `${T(hi)}${L[hi]}枚でインビテーションの強さ（${fmt(v)}点）なので2NT（レーベンソール）。3♣の後に3${SYM[hi]}（インビテーション）`))) return r;
+            // 6枚以上の低いスート（敵のスートより下）はダブルにせず、レーベンソールからそのスートを言う
+            const lo6 = longer(SUITS.filter(s => s !== O && !higher(s, O) && L[s] >= 6));
+            if (lo6 && (r = B('2N', `${T(lo6)}${L[lo6]}枚があるので、ダブルではなく2NT（レーベンソール）。3♣の後に${lo6 === 'C' ? 'パス' : '3' + SYM[lo6]}`))) return r;
             if (r = B('X', `インビテーション以上の強さ（${fmt(v)}点）があるのでダブル（テイクアウト。競り合い以上の強さ）`)) return r;
           }
           const L2 = longer(SUITS.filter(s => s !== O && higher(s, O) && L[s] >= 5));
@@ -1756,6 +1759,9 @@
           if (v < 10) {
             const hi = longer(SUITS.filter(s => s !== O && higher(s, O) && L[s] >= 5));
             if (hi && (r = B('3' + hi, `${T(hi)}${L[hi]}枚のインビテーション（ノンフォーシング）`))) return r;
+            const lo6 = longer(SUITS.filter(s => s !== O && !higher(s, O) && L[s] >= 6));
+            if (lo6 === 'C') return P('♣の長い手なので3♣でパス');
+            if (lo6 && (r = B('3' + lo6, `${T(lo6)}${L[lo6]}枚でサインオフ`))) return r;
           }
           if (M4.length && stopO && (r = B(cue, `4枚のメジャーと${T(O)}のストッパーがあるのでキュービッド（ストッパーのあるステイマン）`))) return r;
           return B('3N', `${T(O)}のストッパーがあるので3NT（サインオフ）`) || null;
@@ -2569,6 +2575,11 @@
           const c = cheapOf(L);
           if (c && levelOf(c) < gameLevel(L) && levelOf(c) <= h.len[L] - 4 && !(ourLast && ourLast[1] === L && levelOf(ourLast) >= levelOf(c) - 0 && fitLen(L) < 9 && levelOf(c) > 2))
             return out(c, `${tag}${T(L)}${h.len[L]}枚なので${callText(c)}で競る`);
+        }
+        // インビテーション以上の強さがあれば、敵の介入にパスしない（パートナーがオープンし、自分がまだ何も言っていないとき）：値のダブル
+        if (!oppOpened && lastByOpp && pFirst >= 0 && pFirst === auction.findIndex(c => c !== 'P') && !auction.some((c, i) => i > pFirst && seatAt(i) === me)) {
+          const po = auction[pFirst], inv = po === '1N' ? 8 : /^1/.test(po) ? 11 : 15;
+          if (h.adj >= inv && okA('X')) return out('X', `${tag}インビテーション以上の強さ（${fmt(h.adj)}点）があるので、敵の介入にパスせずダブル（強さを示す）`);
         }
         return out('P', `${tag}競り合いで動けるフィット・強さ・長いスートがないのでパス`);
       };
