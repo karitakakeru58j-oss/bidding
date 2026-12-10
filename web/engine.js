@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.3';
+  const ENGINE_VERSION = '0.39.4';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -5860,7 +5860,8 @@
         const seatAt = i => SEATS[(d + i) % 4], ew = i => seatAt(i) === 'E' || seatAt(i) === 'W';
         if (i0 >= 0 && ew(i0) && /^(1N|4H|4S)$/.test(auction[i0])) {
           const A = auction.slice(i0 + 1);
-          const oppOk = A.every((c, j) => j % 2 === 0 || c === 'P');
+          // 1NTの側のダブルの直後のアドバンサーの最初のコールも、マルチランディーの答えを使う（2NTの後は必ずマイナーを選ぶ、など）
+          const oppOk = A.every((c, j) => j % 2 === 0 || c === 'P' || (auction[i0] === '1N' && j === 1 && c === 'X' && A.length === 2 && A[0] !== 'P'));
           const ours = A.filter((c, j) => j % 2 === 0);
           const f = ours.findIndex(c => c !== 'P');
           const okA = c => legalInAuction(c, auction, dealer);
