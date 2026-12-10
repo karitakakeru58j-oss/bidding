@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.10';
+  const ENGINE_VERSION = '0.38.11';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2278,6 +2278,9 @@
         const x = compete(`${callText(c)}が言えず、${c2 ? callText(c2) + 'は上げすぎ。' : ''}`);
         return { ...x, why: x.why + base };
       }
+      // パートナーのトランスファーで示したスートへの完了（敵が人工的なビッドで示したスートでも、パートナーの本当のスート）
+      if (isBid(c) && c[1] !== 'N' && okA(c) && auction.some((x, i) => mine(i) && seatAt(i) !== me && shownSuits(auction, dealer, i).includes(c[1]) && x[1] !== c[1]))
+        return { ...r, why: `敵が割り込んだが、パートナーがトランスファーで${T(c[1])}を示しているので${callText(c)}：${r.why}`, ruleId: r.ruleId || 'late' };
       const x = compete(isBid(c) && c[1] !== 'N' && oppSuits.includes(c[1]) ? `${callText(c)}は敵のスートなので使えない。` : isBid(c) && c[1] === 'N' ? '敵のスートのストッパーがないのでNTは言わない。' : `${callText(c)}は人工的なビッドなので、敵が割り込んだ後は使わない。`);
       return { ...x, why: x.why + base };
     }
@@ -4517,6 +4520,8 @@
       if (side(i) === side(o) && i === firstOfSide(i) && between(o, i).every((x, j) => side(o + 1 + j) !== side(o) || x === 'P')) {
         if (open === '1N') { if (c === '2C') return []; if (c === '2D') return ['H']; if (c === '2H') return ['S']; if (c === '2S') return []; }
         else { if (c === '3C') return []; if (c === '3D') return ['H']; if (c === '3H') return ['S']; }
+        // テキサス・トランスファー（4♦→♥、4♥→♠）
+        if (c === '4D') return ['H']; if (c === '4H') return ['S'];
       }
       if (open === '1N' && side(i) !== side(o)) {
         const ml = firstOfSide(i);
