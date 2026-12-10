@@ -2133,13 +2133,13 @@
       const natOpp = s2 => { const c2 = cheapOf(s2); return c2 && naturalOppSuitBid(auction.concat(c2), auction.length); };
       // パートナーの枚数：パートナーが先にビッドしたスートは4枚、自分のスートのレイズは3枚を最低として数える
       const firstOf = s => auction.findIndex((c, i) => isBid(c) && c[1] === s && mine(i));
-      // 敵のオープンの後のパートナーの最初のスートのビッド（オーバーコール）は5枚以上
+      // 敵のオープンの後のパートナーの最初のスートのビッド（オーバーコール。5枚以上。キュービッドのレイズの判断だけに使う）
       const oi0 = auction.findIndex(c => c !== 'P');
       const pOC = oppOpened && pFirst > oi0 && isBid(auction[pFirst]) && auction[pFirst][1] !== 'N' && !oppSuits.includes(auction[pFirst][1]) ? auction[pFirst][1] : null;
       const pLen = s => {
         if (!pSuits.includes(s)) return 0;
         const ctxL = !oppOpened && pk && Array.isArray(pk[s]) ? pk[s][0] : 0;
-        return Math.max(ctxL, s === pOC ? 5 : seatAt(firstOf(s)) === me ? 3 : 4);
+        return Math.max(ctxL, seatAt(firstOf(s)) === me ? 3 : 4);
       };
       const fitLen = s => h.len[s] + pLen(s);
       // 自分たちの1NTオープンに敵が人工的な2スーター（マルチランディーの2♣・2NT）で入ったときは、3NTにストッパーを求めない
@@ -2230,7 +2230,7 @@
         const fits = SUITS.filter(s => pSuits.includes(s) && fitLen(s) >= 8 && h.len[s] >= 3).sort((a, b) => fitLen(b) - fitLen(a) || (isMaj(b) - isMaj(a)));
         // パートナーのオーバーコールにまだ自分が何も言っていない：サポートのあるインビテーション以上（ダミーポイント10点以上）は、
         //   敵のオープンのスートのキュービッド（ゲームより下で使えるとき）
-        if (pOC && lastByOpp && fits.includes(pOC) && h.len[pOC] >= (isMaj(pOC) ? 3 : 4) && !auction.some((c, i) => c !== 'P' && seatAt(i) === me)) {
+        if (pOC && lastByOpp && h.len[pOC] >= (isMaj(pOC) ? 3 : 4) && !auction.some((c, i) => c !== 'P' && seatAt(i) === me)) {
           const dp = h.dp(pOC, 5), oS = auction[oi0][1], cue = cheapOf(oS), g = gameCall(pOC);
           if (dp >= 10 && tot < 25 && cue && rankOf(cue) < rankOf(g)) return out(cue, `${tag}パートナーの${T(pOC)}（オーバーコール）に${h.len[pOC]}枚のサポートがあり、インビテーション以上の強さ（ダミーポイント${fmt(dp)}点）なので、敵のオープンのスートのキュービッド（${callText(cue)}）`);
         }
