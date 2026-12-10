@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.4';
+  const ENGINE_VERSION = '0.39.5';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -5751,7 +5751,7 @@
       const isBalNT = oppIdx >= 0 && /^1[CDHS]$/.test(auction[oppIdx]) && auction[oppIdx + 1] === 'P' && auction[oppIdx + 2] === 'P' && auction[oppIdx + 3] === '1N'
         && auction.slice(0, oppIdx).every(c => c === 'P')
         && auction.every((c, i) => i <= oppIdx + 3 || c === 'P' || SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S');
-      if (isBalNT && auction.length > oppIdx + 4) ntOC = SEATS[(d + oppIdx + 3) % 4] === mySeat ? -3 : 3;
+      if (isBalNT && auction.length > oppIdx + 4) ntOC = SEATS[(d + oppIdx + 3) % 4] === mySeat ? 3 : -3;
       // 自分たちの1の代のスートのオープン → 敵のナチュラルなオーバーコール（スート） → その後は敵がずっとパス
       const ourIdx = auction.findIndex((c, i) => c !== 'P' && (SEATS[(d + i) % 4] === 'N' || SEATS[(d + i) % 4] === 'S'));
       // パートナーのオーバーコールに敵がパス：オーバーコールを「オープン」、敵のオープンを「介入」とみなして3番手の仕組みを使う
