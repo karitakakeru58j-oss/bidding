@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.5';
+  const ENGINE_VERSION = '0.39.6';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -4845,6 +4845,8 @@
   // オークションの解析
   // ------------------------------------------------------------------
   // auction: ディーラーからの全コール。E/W は常にパス（今は競り合いなし）
+  // オーバーコーラーの2回目に敵のオープンのスート（マイナー）を言うとき：true＝キュービッド（15〜17点の強い手）、false＝ナチュラル（4枚以上）
+  const OC_CUE = true;
   function analyze(auction, dealer) {
     const d = SEATS.indexOf(dealer);
     const ours = [];
@@ -6265,7 +6267,30 @@
     // 1m-(1x)-1M のように1の代のニュースートで応答した後は、フリーランの1Mレスポンスと同じ（NTは敵のスートのストッパーが必要）
     const compFree = compOpp && seq.length >= 2 && isBid(seq[1]) && levelOf(seq[1]) === 1 && seq[1][1] !== 'N' && seq[1][1] !== compOpp.s;
     // パートナーが2回目以降に敵のスートをビッド（キュービッド＝GFの強い手で、ストッパーを探している）
-    if (compOpp && seq.length >= 3 && isBid(seq[seq.length - 1]) && seq[seq.length - 1][1] === compOpp.s && !ctx.slam.active) {
+    // オーバーコーラーの2回目の敵のスート（2の代、ジャンプなし）
+    const ocRebidY = compOpp && compOpp.oc && seq.length === 3 && isBid(seq[2]) && seq[2][1] === compOpp.s && levelOf(seq[2]) === 2 && !isMaj(compOpp.s);
+    if (ocRebidY && OC_CUE) {
+      // キュービッド＝15〜17点の強い手。アドバンサーは最低ならいちばん安く、余裕があればゲーム
+      const Y = compOpp.s, ocS = seq[0][1], myS = isBid(seq[1]) && seq[1][1] !== 'N' ? seq[1][1] : null;
+      const tot2 = h.adj + 15, okC = c => c && COMP.ok(c, seq, compOpp);
+      let call = null, why = '';
+      const fitOc = h.len[ocS] >= (isMaj(ocS) ? 3 : 4);
+      if (tot2 >= 25) {
+        if (fitOc && isMaj(ocS)) { call = '4' + ocS; why = `パートナーのキュービッド（15〜17点）に、${JA_SUIT[ocS]}にフィットしてゲームの強さなので4${SYM[ocS]}`; }
+        else if (myS && isMaj(myS) && h.len[myS] >= 6) { call = '4' + myS; why = `パートナーのキュービッド（15〜17点）に、${JA_SUIT[myS]}${h.len[myS]}枚でゲームの強さなので4${SYM[myS]}`; }
+        else if (h.stopper(Y)) { call = '3N'; why = `パートナーのキュービッド（15〜17点）に、${JA_SUIT[Y]}のストッパーがありゲームの強さなので3NT`; }
+        else if (fitOc) { call = cheapest(ocS, seq) && levelOf(cheapest(ocS, seq)) === 2 ? '3' + ocS : cheapest(ocS, seq); why = `パートナーのキュービッドに、${JA_SUIT[ocS]}にフィットしてゲームの強さ（ジャンプ）`; }
+        else { call = myS ? '3' + myS : cheapest(ocS, seq); why = 'パートナーのキュービッドに、ゲームの強さ（ジャンプ）'; }
+      } else {
+        if (fitOc || h.len[ocS] >= 2 && !(myS && h.len[myS] >= 6)) { call = cheapest(ocS, seq); why = `パートナーのキュービッド（15〜17点）に、最低なのでパートナーの${JA_SUIT[ocS]}をいちばん安く`; }
+        else if (myS && h.len[myS] >= 5) { call = cheapest(myS, seq); why = `パートナーのキュービッド（15〜17点）に、最低なので${JA_SUIT[myS]}をもう一度`; }
+        else if (h.stopper(Y)) { call = cheapest('N', seq); why = `パートナーのキュービッド（15〜17点）に、最低で${JA_SUIT[Y]}のストッパーがあるのでNT`; }
+        else { call = cheapest(ocS, seq); why = `パートナーのキュービッド（15〜17点）に、最低なので${JA_SUIT[ocS]}`; }
+      }
+      if (okC(call)) return { call, why, source: 'rule', ruleId: 'comp' };
+    }
+    if (compOpp && seq.length >= 3 && isBid(seq[seq.length - 1]) && seq[seq.length - 1][1] === compOpp.s && !ctx.slam.active && !(ocRebidY && !OC_CUE)
+      && !(OC_CUE && compOpp.oc && seq.length === 3 && !isMaj(compOpp.s) && seq[2] === '3' + compOpp.s)) {
       const Y = compOpp.s, mine = seq.filter((c, i) => i % 2 === seq.length % 2 && isBid(c) && c[1] !== 'N' && c[1] !== Y).map(c => c[1]);
       const pSuit = seq.filter((c, i) => i % 2 !== seq.length % 2 && isBid(c) && c[1] !== 'N' && c[1] !== Y).map(c => c[1])[0];
       const okC = c => c && COMP.ok(c, seq, compOpp);
@@ -6278,8 +6303,28 @@
     if (compFree) {
       const oppBid = compOpp;
       compOpp = null;
-      const r0 = pipeline();
+      let r0 = pipeline();
       const Y = oppBid.s;
+      // オーバーコーラーの2回目（敵のオープンがマイナー）：キュービッドの取り決め
+      if (OC_CUE && oppBid.oc && seq.length === 2 && r0 && !isMaj(Y)) {
+        const ocS = seq[0][1], cY = cheapest(Y, seq), lvMin = c => isBid(c) && cheapest(c[1], seq) === c;
+        const strong = h.rawHcp >= 15;
+        if (strong && h.len[Y] >= 5 && h.len[ocS] >= 5 && cY) {
+          const j = (levelOf(cY) + 1) + Y;
+          return { call: j, why: `${JA_SUIT[ocS]}と${JA_SUIT[Y]}の5-5以上の強い手なので${callText(j)}（ジャンプ＝ナチュラル。2${SYM[Y]}はキュービッド）`, source: 'rule', ruleId: 'comp' };
+        }
+        const isY = isBid(r0.call) && r0.call[1] === Y;
+        if (strong && cY && levelOf(cY) === 2 && (isY || r0.call === 'P' || (lvMin(r0.call) && levelOf(r0.call) <= 2)))
+          return { call: cY, why: `15〜17点の強い手なので、敵のスートのキュービッド（${callText(cY)}）`, source: 'rule', ruleId: 'comp' };
+        if (isY) {
+          const myS = seq[1][1], c6 = cheapest(ocS, seq);
+          if (h.len[ocS] >= 6 && c6 && levelOf(c6) <= 2) r0 = { call: c6, why: `${JA_SUIT[ocS]}${h.len[ocS]}枚をもう一度（2${SYM[Y]}はキュービッドなので${JA_SUIT[Y]}は言わない）` };
+          else if (isMaj(myS) && h.len[myS] >= 3 && cheapest(myS, seq) && levelOf(cheapest(myS, seq)) === 2) r0 = { call: cheapest(myS, seq), why: `パートナーの${JA_SUIT[myS]}に${h.len[myS]}枚あるのでレイズ（2${SYM[Y]}はキュービッドなので${JA_SUIT[Y]}は言わない）` };
+          else if (cheapest('N', seq) === '1N') r0 = { call: '1N', why: `${JA_SUIT[Y]}は敵のスートでキュービッドになるので、1NT` };
+          else if (c6 && levelOf(c6) <= 2) r0 = { call: c6, why: `${JA_SUIT[ocS]}をもう一度（2${SYM[Y]}はキュービッドなので${JA_SUIT[Y]}は言わない）` };
+          else r0 = { call: 'P', why: `${JA_SUIT[Y]}は敵のスートなのでパス` };
+        }
+      }
       if (r0 && /^[12]N$/.test(r0.call) && !h.stopper(Y)) {
         const X = seq[seq.length % 2 === 0 ? 0 : 1][1];
         if (h.adj >= 18) { const cq = cheapest(Y, seq); if (cq) return { call: cq, why: `18点以上の強い手だが${JA_SUIT[Y]}のストッパーがないので、キュービッド（${callText(cq)}。GF、ストッパーを探す。ルールでは${callText(r0.call)}）`, source: 'rule', ruleId: 'comp' }; }
