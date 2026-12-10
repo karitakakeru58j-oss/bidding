@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.2';
+  const ENGINE_VERSION = '0.39.3';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -6065,6 +6065,21 @@
                 if (Mj) return { call: cheapOf(Mj), why: `パートナーのバランシングのダブルに、${JA_SUIT[Mj]}4枚があるので${callText(cheapOf(Mj))}`, source: 'rule', ruleId: 'bal' };
                 if (mine0 !== 'N' && cheapOf(mine0) && levelOf(cheapOf(mine0)) <= 3) return { call: cheapOf(mine0), why: `パートナーのバランシングのダブル（8点くらいから）に、すでに示した${JA_SUIT[mine0]}を一番安く${callText(cheapOf(mine0))}（ジャンプはしない）`, source: 'rule', ruleId: 'bal' };
                 return { call: 'P', why: 'パートナーのバランシングのダブルに、ほかに言うことがないのでパス', source: 'rule', ruleId: 'bal' };
+              }
+              // パートナーがすでに5枚以上を約束したスート（オーバーコール・1♥/1♠のオープン）を持っていれば、2枚以上でそのスートを一番安く
+              //   （台が低く、7枚以上のフィットが確定している。ほかのスートは枚数の保証がない）
+              {
+                const fi = auction.findIndex(c => c !== 'P');
+                const pIdx = auction.findIndex((c, i) => isBid(c) && c[1] !== 'N' && (i - (n - 2)) % 4 === 0 && i < n - 2);
+                const pc = pIdx >= 0 ? auction[pIdx] : null;
+                const oppFirst = fi >= 0 && (SEATS[(d + fi) % 4] === 'E' || SEATS[(d + fi) % 4] === 'W');
+                const five = pc && shownSuits(auction, dealer, pIdx).includes(pc[1]) && ((oppFirst && fi < pIdx) || (pIdx === fi && isMaj(pc[1]) && levelOf(pc) === 1));
+                const h0 = evaluate(hand), Y = b[1];
+                if (five && pc[1] !== Y) {
+                  const Z = pc[1], cz = cheapOf(Z);
+                  if (((h0.len[Y] >= 5 && h0.sHcp[Y] >= 4) || (h0.len[Y] >= 4 && h0.top3(Y) >= 2)) && h0.len[Z] <= 2) return { call: 'P', why: `パートナーのダブルに、${JA_SUIT[Y]}が${h0.len[Y]}枚で点もあるのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' };
+                  if (h0.len[Z] >= 2 && cz && levelOf(cz) <= 3) return { call: cz, why: `パートナーのダブルに、パートナーが5枚以上を約束した${JA_SUIT[Z]}に${h0.len[Z]}枚（7枚以上のフィットが確定）なので一番安い${callText(cz)}（ほかのスートは枚数の保証がない）`, source: 'rule', ruleId: directX ? 'tox' : 'bal' };
+                }
               }
               let x = null;
               try { x = TOX.advance(hh, b[1], okA, cheapOf); } catch (e) { x = null; }
