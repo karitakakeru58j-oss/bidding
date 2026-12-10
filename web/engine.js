@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.38.7';
+  const ENGINE_VERSION = '0.38.8';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2155,6 +2155,25 @@
         if (myFirstBid && myFirstIdx === firstOurs && myFirstIdx === auction.findIndex(c => isBid(c)) && /^([23][DHS]|3C|4[CDHS])$/.test(myFirstBid) && !pBid)
           return out('P', `プリエンプト（${callText(myFirstBid)}）で手を伝え終えていて、パートナーがビッドしていないのでパス`);
       }
+      // レスポンシブ・ダブル：敵のオープン-自分のオーバーコール-敵のレイズ-パートナーのダブル（パートナーの最初の行動）
+      //   ＝自分のスートにフィットがなく、アンビッドのスートか強さ。自分の手を決める（6枚以上のメジャー→アンビッドの4枚以上→NT→5枚以上のリビッド）
+      if (n >= 2 && auction[n - 1] === 'P' && auction[n - 2] === 'X' && mine(n - 2) && myFirst >= 0 && pFirst === n - 2) {
+        const oi = auction.findIndex(c => c !== 'P'), O = auction[oi][1], my = auction[myFirst], ri = n - 3;
+        const raisedO = !mine(oi) && myFirst > oi && isBid(my) && my[1] !== 'N' && my[1] !== O && isBid(auction[ri]) && auction[ri][1] === O && !mine(ri)
+          && auction.slice(myFirst + 1, ri).every(c => c === 'P' || (isBid(c) && c[1] === O));
+        if (raisedO) {
+          const Z = my[1], pm = levelOf(auction[ri]) === 3 ? 10 : 12, tt = h.adj + pm, pp = `（自分${fmt(h.adj)}点＋パートナーの最低${pm}点）`;
+          const unbid = SUITS.filter(x => x !== O && x !== Z && h.len[x] >= 4).sort((a, b) => (isMaj(b) - isMaj(a)) || h.len[b] - h.len[a]);
+          const bidAt = (x, need) => { const c = cheapOf(x); if (!c) return null; return tt >= need && okA(gameCall(x)) ? gameCall(x) : c; };
+          if (h.len[Z] >= 6 && isMaj(Z)) { const c = bidAt(Z, 25); if (c) return out(c, `パートナーのレスポンシブ・ダブル（フィットなし・アンビッドのスートか強さ）に、${T(Z)}${h.len[Z]}枚なので${callText(c)}${pp}`); }
+          for (const x of unbid) { const c = bidAt(x, isMaj(x) ? 25 : 28); if (c && levelOf(c) <= (tt >= 25 ? 5 : 4)) return out(c, `パートナーのレスポンシブ・ダブルに、アンビッドの${T(x)}${h.len[x]}枚があるので${callText(c)}${pp}`); }
+          if (h.stopper(O) && tt >= 25 && okA('3N')) return out('3N', `パートナーのレスポンシブ・ダブルに、${T(O)}のストッパーがあり合わせて25点以上${pp}なので3NT`);
+          if (h.len[Z] >= 6) { const c = bidAt(Z, 28); if (c) return out(c, `パートナーのレスポンシブ・ダブルに、${T(Z)}${h.len[Z]}枚なので${callText(c)}${pp}`); }
+          if (h.len[O] >= 4) return out('P', `パートナーのレスポンシブ・ダブルに、${T(O)}が${h.len[O]}枚あるのでパス（ペナルティにする）`);
+          const c = cheapOf(Z); if (c && levelOf(c) <= 3) return out(c, `パートナーのレスポンシブ・ダブルに、ほかに言うことがないので${T(Z)}のリビッド（${callText(c)}）`);
+          return out('P', 'パートナーのレスポンシブ・ダブルに、言えるビッドがないのでパス');
+        }
+      }
       // パートナーのダブルはペナルティとしてパス
       //   （パートナーの最初の行動のダブル＝ネガティブ・テイクアウトの意味が残る2の代以下は除く。その後に敵がビッドしたときも除く）
       if (n >= 2 && auction[n - 1] === 'P' && auction[n - 2] === 'X' && mine(n - 2)) {
@@ -2255,7 +2274,9 @@
       if (rSuit) shown.add(rSuit);
       if (R === 'X') for (const M of ['H', 'S']) if (!shown.has(M)) shown.add(M);
       const unbidS = SUITS.filter(s => !shown.has(s));
-      const caseA = lvOC === 1 && (raised || R === '1N');            // 敵がレイズか1NT
+      // ジャンプしていないオーバーコール（1の代、または敵のスートより下のスートの2の代）
+      const simpleOC = lvOC === 1 || (lvOC === 2 && rankOf('1' + Z) < rankOf('1' + O));
+      const caseA = (lvOC === 1 && (raised || R === '1N')) || (lvOC === 2 && simpleOC && raised && levelOf(R) === 3); // 敵がレイズか1NT（2の代のオーバーコールは3の代のレイズ）
       const fourth = shown.size === 3 ? unbidS[0] : null;
       const caseB = fourth && isMaj(fourth);                          // 4thスートがメジャー
       const caseC = fourth && !isMaj(fourth);                         // 4thスートがマイナー
@@ -2316,6 +2337,15 @@
           && (r = B(single, `パートナーの${T(Z)}に${h.len[Z]}枚のサポートがある（ダミーポイント${fmt(dp)}点）ので、ほかのスートより先に${callText(single)}`))) return r;
       }
       if (!majFirst && (r = tryMaj())) return r;
+      // 敵がレイズして3の代以上：パートナーのスートにフィットがなく（2枚以下）、強さがある手は、パスせずに動く
+      //   （パスト・ハンドでも10点あれば、パートナーのオーバーコールと合わせて競る強さがある）
+      //   ストッパーがあり13点以上→3NT、それ以外の強さ（10点以上）→レスポンシブ・ダブル（アンビッドのスートか強さ。パートナーが決める）
+      //   （ジャンプしていないオーバーコールに、敵が3の代でレイズしたときだけ。プリエンプトのオーバーコールや4の代のレイズでは使わない）
+      if (raised && simpleOC && h.len[Z] <= 2 && rSuit && levelOf(R) === 3) {
+        const need = 10;
+        if (stopO && v >= 13 && (r = B('3N', `パートナーの${T(Z)}にフィットはないが、${T(O)}のストッパーがあり13点以上（${fmt(v)}点）なので3NT`))) return r;
+        if (v >= need && (r = B(dbl, `パートナーの${T(Z)}にフィットはないが、競る強さ（${fmt(v)}点）があるのでレスポンシブ・ダブル（アンビッドのスートか強さを示す。パートナーが決める）`))) return r;
+      }
       // 1の代のニュースート：ナチュラル4枚以上・8点以上
       for (const s of SUITS.filter(x => !shown.has(x) || (R === 'X' && x !== O && x !== Z))) {
         const c = cheapOf(s);
