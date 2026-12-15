@@ -138,7 +138,7 @@
     if (o === '1H' || o === '1S') return 'major';
     if (o === '1C' || o === '1D') return 'minor';
     if (o === '2C') return '2c';
-    if (o === '2D' || o === '2H' || o === '2S') return 'weak';
+    if (o === '2D' || o === '2H' || o === '2S' || /^[34][CDHS]$/.test(o)) return 'weak'; // ウィーク2と3の代以上のプリエンプト
     return 'other';
   }
   // 敵の介入が入った場面か（自分たちの1の代のオープンの直後に敵がビッド）
@@ -370,7 +370,7 @@
     const examples = examplesFrom(store.answers);
     const xr = filter === 'xresp';
     const comp = filter === 'comp' || xr;
-    for (let t = 0; t < (comp ? 4000 : 800); t++) {
+    for (let t = 0; t < (comp ? 4000 : filter === 'weak' ? 2000 : 800); t++) {
       let hands = E.deal();
       let dealer = E.SEATS[Math.floor(Math.random() * 4)];
       const { auction, steps } = E.autoAuction(hands, dealer, examples, 40, xr ? { oppTakeout: true } : { oppOvercall: comp });
@@ -383,6 +383,8 @@
         if (xr) return seq.length >= 1 && seq.length <= 2 && !(s.call === 'P' && Math.random() < 0.6);
         if (comp) return seq.length >= 1 && seq.length <= 3 && !(s.call === 'P' && seq.length === 1 && Math.random() < 0.5);
         if (filter !== 'all' && category(seq) !== filter) return false;
+        // ウィークオープンした人はほとんどの場合もうビッドしないので、出題はパートナー（レスポンダー）の場面だけ
+        if (filter === 'weak' && seq.length % 2 === 0) return false;
         // 最初のコール以外で、パスしかない場面ばかりにならないように
         if (seq.length === 0 && s.call === 'P' && Math.random() < 0.6) return false;
         return true;

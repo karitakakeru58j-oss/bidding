@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.7';
+  const ENGINE_VERSION = '0.39.8';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -4862,6 +4862,69 @@
     if (X === 'D') R('2D 4D', 'P', () => true, null, 'プリエンプティブ・レイズなのでパス');
   }
   R('2M 4M', 'P', () => true, null, 'パートナーがゲームを決めたのでパス');
+
+  // ===== 3の代・4の代のプリエンプトの後 =====
+  //   パートナーは7枚以上・0〜10点（3の代で6トリックくらい）。こちらが強ければパスしない：
+  //   メジャー：2枚以上で14点以上（1枚なら16点以上）か3枚以上（プリエンプティブ）→ 4M。19点以上で2枚以上 → 4NT（RKCB）
+  //   マイナー：ほかの3スートが止まり、パートナーのスートが走りそう（A・Kを持つか18点以上）→ 3NT。2枚以上で15点以上 → 5m
+  //   自分のメジャー5枚以上・14点以上：ノンジャンプのニュースート＝フォーシング（6枚以上でジャンプできないときは4M）
+  const preSeq = seq => seq.length === 1 && /^[34][CDHS]$/.test(seq[0]) ? { X: seq[0][1], L: Number(seq[0][0]) } : null;
+  RD(preSeq, (h, c) => {
+    const { X, L } = c.b, s = c.seq, n = h.len[X], hp = h.rawHcp, pre = callText(s[0]);
+    const side = SUITS.filter(t => t !== X), runs = n >= 1 && (h.hand[X].includes('A') || h.hand[X].includes('K'));
+    const lg = (call, why) => legal(call, s) ? { call, why: `パートナーの${pre}（プリエンプト：7枚以上・10点まで）に、${why}` } : null;
+    let r;
+    if (isMaj(X)) {
+      if (n >= 2 && hp >= 19 && (r = lg('4N', `${JA_SUIT[X]}${n}枚のフィットで${hp}点あり、スラムの可能性があるので4NT（RKCB）`))) return r;
+      if (L === 4) return { call: 'P', why: `パートナーの${pre}（プリエンプト）。スラムの可能性は低いのでパス` };
+      const myM = side.filter(t => isMaj(t) && h.len[t] >= 5 && hp >= 14 && n <= 1)[0];
+      if (myM && (r = lg(cheapest(myM, s), `${JA_SUIT[myM]}${h.len[myM]}枚で${hp}点あり、${JA_SUIT[X]}のフィットがないので${callText(cheapest(myM, s))}（フォーシング）`))) return r;
+      if ((n >= 2 && hp >= 14) || (n >= 1 && hp >= 16)) return lg('4' + X, `${JA_SUIT[X]}${n}枚で${hp}点あり、ゲームのトリックがありそうなので4${SYM[X]}`);
+      if (n >= 3) return lg('4' + X, `${JA_SUIT[X]}${n}枚で10枚以上のフィットなので4${SYM[X]}（プリエンプティブ・レイズ）`);
+      if (hp >= 16 && side.every(t => h.stopper(t)) && (r = lg('3N', `${JA_SUIT[X]}のフィットはないが、${hp}点でほかのスートが全部止まっているので3NT`))) return r;
+      return { call: 'P', why: `パートナーの${pre}（プリエンプト）に、ゲームの見込みが少ないのでパス` };
+    }
+    if (L === 4) {
+      if (n >= 2 && hp >= 14) return lg('5' + X, `${JA_SUIT[X]}${n}枚で${hp}点あるので5${SYM[X]}`);
+      if (n >= 3) return lg('5' + X, `${JA_SUIT[X]}${n}枚で10枚以上のフィットなので5${SYM[X]}（プリエンプティブ・レイズ）`);
+      return { call: 'P', why: `パートナーの${pre}（プリエンプト）。ゲームの見込みが少ないのでパス` };
+    }
+    const myM0 = ['S', 'H'].filter(t => h.len[t] >= 5 && hp >= 14).sort((a, b) => h.len[b] - h.len[a])[0];
+    if (hp >= 13 && side.every(t => h.stopper(t)) && (runs || (hp >= 18 && !myM0)) && (r = lg('3N', `ほかの3スートが止まり、${runs ? `${JA_SUIT[X]}に${h.hand[X][0]}があってパートナーのスートが走りそうなので` : `${hp}点あるので`}3NT`))) return r;
+    const myM = ['S', 'H'].filter(t => h.len[t] >= 5 && hp >= 14).sort((a, b) => h.len[b] - h.len[a])[0];
+    if (myM) {
+      const ch = cheapest(myM, s);
+      if (ch && levelOf(ch) === 3 && (r = lg(ch, `${JA_SUIT[myM]}${h.len[myM]}枚で${hp}点あるので${callText(ch)}（フォーシング）`))) return r;
+      if (h.len[myM] >= 6 && (r = lg('4' + myM, `${JA_SUIT[myM]}${h.len[myM]}枚で${hp}点あるので4${SYM[myM]}`))) return r;
+    }
+    if (n >= 2 && hp >= 15) return lg('5' + X, `${JA_SUIT[X]}${n}枚で${hp}点あり、3NTには止まらないスートがあるので5${SYM[X]}`);
+    if (n >= 3 && hp < 13) return lg('4' + X, `${JA_SUIT[X]}${n}枚で10枚以上のフィットなので4${SYM[X]}（プリエンプティブ・レイズ）`);
+    return { call: 'P', why: `パートナーの${pre}（プリエンプト）に、ゲームの見込みが少ないのでパス` };
+  }, (call, b) => {
+    if (call === '4N' && isMaj(b.X)) return { shows: { agree: b.X, rk: true }, force: 'GF' };
+    if (!isBid(call) || call === '4N') return null;
+    if (call[1] === 'N') return { shows: { hcp: [13, 37], stop: SUITS.filter(t => t !== b.X) } };
+    if (call[1] !== b.X && levelOf(call) === b.L) return { shows: { [call[1]]: [5, 13], hcp: [14, 37] }, force: 1 };
+    if (call[1] !== b.X) return { shows: { [call[1]]: [6, 13], hcp: [14, 37] } };
+    return null;
+  });
+  // プリエンプトの後のニュースート（フォーシング）への答え：メジャーに3枚か2枚のオナーでレイズ、
+  //   マイナーのプリエンプトでほかのスートにストッパーがあれば3NT、それ以外は自分のスートをもう一度
+  RD(seq => seq.length === 2 && /^3[CDHS]$/.test(seq[0]) && isBid(seq[1]) && seq[1][0] === '3' && !['N', seq[0][1]].includes(seq[1][1]) ? { X: seq[0][1], Y: seq[1][1] } : null, (h, c) => {
+    const { X, Y } = c.b, s = c.seq, y = h.len[Y];
+    const sup = y >= 3 || (y >= 2 && h.top3(Y) >= 1);
+    if (isMaj(Y) && sup && legal('4' + Y, s)) return { call: '4' + Y, why: `パートナーの${callText(s[1])}（フォーシング）に${JA_SUIT[Y]}が${y}枚${y < 3 ? '（オナー付き）' : ''}あるので4${SYM[Y]}` };
+    if (!isMaj(X) && SUITS.filter(t => t !== X && t !== Y).some(t => h.stopper(t)) && legal('3N', s)) return { call: '3N', why: `パートナーの${callText(s[1])}（フォーシング）。${JA_SUIT[Y]}のサポートがなく、ほかのスートにストッパーがあるので3NT` };
+    const own = cheapest(X, s);
+    if (own && legal(own, s)) return { call: own, why: `パートナーの${callText(s[1])}（フォーシング）。サポートがないので${JA_SUIT[X]}をもう一度（${callText(own)}）` };
+    return null;
+  }, () => null);
+  for (const X of ['C', 'D', 'H', 'S']) {
+    R(`3${X} 3N`, 'P', () => true, null, 'パートナーが3NTに決めたのでパス');
+    R(`3${X} 4${X}`, 'P', () => true, null, 'パートナーのレイズなのでパス');
+    R(`3${X} 5${X}`, 'P', () => true, null, 'パートナーがゲームを決めたのでパス');
+    R(`4${X} 5${X}`, 'P', () => true, null, 'パートナーのレイズなのでパス');
+  }
 
   // ------------------------------------------------------------------
   // オークションの解析
