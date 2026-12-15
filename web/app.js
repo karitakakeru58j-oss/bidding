@@ -192,6 +192,36 @@
     }
     return null;
   }
+  // パートナーのウィーク2・プリエンプト（3の代以上）の後のレスポンダーの問題：敵の介入が入った場面だけ
+  //   （プリエンプティブ・レイズは敵のビッドが大事なので）。4人ともAIでビッドし、プリエンプトから答える場面までに敵がパス以外をしている場面を選ぶ
+  const PRE_RE = /^(2[DHS]|[34][CDHS])$/;
+  function makeWeakQuiz() {
+    for (let t = 0; t < 8000; t++) {
+      let hands = E.deal();
+      let dealer = E.SEATS[Math.floor(Math.random() * 4)];
+      const d = E.SEATS.indexOf(dealer), seat = i => E.SEATS[(d + i) % 4];
+      // まず最初のオープンだけ決めて、南北のプリエンプトでなければ次の配牌へ（全部ビッドするより速い）
+      const pre = [];
+      for (let i = 0; i < 4; i++) {
+        const s = seat(i), rd = (s === 'E' || s === 'W') ? E.SEATS[(d + 3) % 4] : dealer;
+        const c = E.chooseCall(hands[s], pre, rd, null).call;
+        pre.push(c);
+        if (c !== 'P') break;
+      }
+      const i0 = pre.length - 1;
+      if (!PRE_RE.test(pre[i0]) || (seat(i0) !== 'N' && seat(i0) !== 'S')) continue;
+      const { auction, steps } = E.autoAuction(hands, dealer, null, 40, { full4: true });
+      if (auction[i0] !== pre[i0]) continue;
+      const opener = seat(i0);
+      const pts = steps.filter(st => st.index > i0 && st.seat !== opener && (st.seat === 'N' || st.seat === 'S') &&
+        auction.slice(i0 + 1, st.index).some((c, k) => c !== 'P' && (seat(i0 + 1 + k) === 'E' || seat(i0 + 1 + k) === 'W')));
+      if (!pts.length) continue;
+      const pt = pts[Math.floor(Math.random() * pts.length)];
+      if (pt.seat === 'N') { const h2 = {}; for (const k of E.SEATS) h2[ROT[k]] = hands[k]; hands = h2; dealer = ROT[dealer]; }
+      return { hands, dealer, auction: auction.slice(0, pt.index), vul: 'None' };
+    }
+    return null;
+  }
   // バランシングの問題：敵のビッド（2の代以下）がパス-パスで回ってきた席（AI4体でビッドして場面を探す）
   function makeBalQuiz() {
     for (let t = 0; t < 4000; t++) {
@@ -364,13 +394,14 @@
     if (filter === 'majslam') return makeMajorSlamQuiz();
     if (filter === 'vsweak') return makeRuleQuiz(['wk']);
     if (filter === 'fourth') return makeRuleQuiz(['fourth']);
+    if (filter === 'weak') return makeWeakQuiz();
     if (filter === 'bal') return makeBalQuiz();
     if (filter === 'adv') return makeAdvQuiz();
     if (filter === 'tox') return makeToxQuiz();
     const examples = examplesFrom(store.answers);
     const xr = filter === 'xresp';
     const comp = filter === 'comp' || xr;
-    for (let t = 0; t < (comp ? 4000 : filter === 'weak' ? 2000 : 800); t++) {
+    for (let t = 0; t < (comp ? 4000 : 800); t++) {
       let hands = E.deal();
       let dealer = E.SEATS[Math.floor(Math.random() * 4)];
       const { auction, steps } = E.autoAuction(hands, dealer, examples, 40, xr ? { oppTakeout: true } : { oppOvercall: comp });
@@ -383,8 +414,6 @@
         if (xr) return seq.length >= 1 && seq.length <= 2 && !(s.call === 'P' && Math.random() < 0.6);
         if (comp) return seq.length >= 1 && seq.length <= 3 && !(s.call === 'P' && seq.length === 1 && Math.random() < 0.5);
         if (filter !== 'all' && category(seq) !== filter) return false;
-        // ウィークオープンした人はほとんどの場合もうビッドしないので、出題はパートナー（レスポンダー）の場面だけ
-        if (filter === 'weak' && seq.length % 2 === 0) return false;
         // 最初のコール以外で、パスしかない場面ばかりにならないように
         if (seq.length === 0 && s.call === 'P' && Math.random() < 0.6) return false;
         return true;
