@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.6';
+  const ENGINE_VERSION = '0.39.7';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -4605,6 +4605,24 @@
         if (h.adj < 11 && levelOf(up(Y, 0)) <= 2) return { call: up(Y, 0), why: `${JA_SUIT[Y]}6枚以上で弱いので${callText(up(Y, 0))}で止める` };
         if (h.adj >= 11 && levelOf(up(Y, 1)) <= 3) return { call: up(Y, 1), why: `${JA_SUIT[Y]}6枚以上で11〜12点なので${callText(up(Y, 1))}で招待` };
       }
+      // オープナーの3つ目のスートはノンフォーシングで11.5〜18点（パスすると最大で合計28点ある）。
+      //   11〜12点：招待（1つ目のスートのフィット→ジャンプのプリファレンス、4つ目のスートが止まっていれば2NT）
+      //   6〜10点（1の代の3つ目のスート）：1NT（4つ目のスートのストッパーは問わない）か1つ目のマイナーへのプリファレンス。6〜7点で3つ目のスートに3枚以上ならパス
+      if (h.adj >= 11) {
+        if (isMaj(X) && h.len[X] >= 3 && legal(up(X, 1), c.seq) && levelOf(up(X, 1)) <= 3) return { call: up(X, 1), why: `${JA_SUIT[X]}3枚以上のサポートで11〜12点なので${callText(up(X, 1))}で招待（パートナーの3つ目のスートはノンフォーシング）` };
+        if (!isMaj(Z) && h.len[Z] >= 4 && legal(up(Z, 0), c.seq) && levelOf(up(Z, 0)) <= 3) return { call: up(Z, 0), why: `${JA_SUIT[Z]}4枚以上のサポートで11〜12点なので${callText(up(Z, 0))}で招待` };
+        if (h.stopper(W) && legal('2N', c.seq)) return { call: '2N', why: `11〜12点で${JA_SUIT[W]}（4つ目のスート）にストッパーがあるので2NTで招待` };
+        if (!isMaj(X) && h.len[X] >= 4 && legal(up(X, 1), c.seq) && levelOf(up(X, 1)) <= 3) return { call: up(X, 1), why: `${JA_SUIT[X]}4枚以上のサポートで11〜12点なので${callText(up(X, 1))}で招待` };
+        if (legal('2N', c.seq)) return { call: '2N', why: '11〜12点なので2NTで招待（パートナーの3つ目のスートはノンフォーシング）' };
+        return null;
+      }
+      if (levelOf(c.seq[2]) === 1 && !isMaj(X) && h.adj >= 6) {
+        if (h.adj < 8 && h.len[Z] >= 3) return { call: 'P', why: `6〜7点で${JA_SUIT[Z]}に${h.len[Z]}枚あるのでパス（ゲームの可能性は低い）` };
+        const pref = cheapest(X, c.seq);
+        if (pref && levelOf(pref) === 2 && (h.len[X] >= 5 || (h.len[X] >= 4 && !h.balanced)))
+          return { call: pref, why: `パートナーの3つ目のスートはノンフォーシング（11.5〜18点）。${JA_SUIT[X]}に${h.len[X]}枚あるので${callText(pref)}（プリファレンス、6〜10点）` };
+        if (legal('1N', c.seq)) return { call: '1N', why: `パートナーの3つ目のスートはノンフォーシング（11.5〜18点）。パスするとゲームを逃すことがある（合計で最大28点）ので、6〜10点は1NT` };
+      }
       return null;
     }
     const slam = slamPossible(h, c);
@@ -4634,6 +4652,10 @@
     if (call === b.fsf) return { shows: { hcp: [13, 37] }, force: 'GF' };
     if (!b.gf && isBid(call) && call[1] === b.Z && levelOf(call) <= 3) return { shows: { [b.Z]: [4, 13] } };
     if (!b.gf && isBid(call) && call[1] === b.Y && levelOf(call) <= 3) return { shows: { [b.Y]: [6, 13] } };
+    if (!b.gf && call === '1N') return { shows: { hcp: [6, 10.99], [b.Z]: [0, 3] } };
+    if (!b.gf && call === '2N') return { shows: { hcp: [11, 12.99] } };
+    if (!b.gf && isBid(call) && call[1] === b.X && call === cheapest(b.X, before)) return { shows: { [b.X]: [3, 13], hcp: [6, 10.99] } };
+    if (!b.gf && isBid(call) && call[1] === b.X && levelOf(call) <= 3) return { shows: { [b.X]: [3, 13], hcp: [11, 12.99] } };
     if (call === '3N') return { shows: { hcp: b.gf && legal('2N', before) ? [15, 17.99] : [13, 37], stop: [b.W] } };
     if (b.gf && call === '2N') return { shows: { stop: [b.W] } };
     if (b.gf && isBid(call) && (call[1] === b.X || call[1] === b.Z) && isMaj(call[1])) return { shows: { [call[1]]: [call[1] === b.X ? 3 : 4, 13], ...fitShows(call) } };
@@ -5493,7 +5515,7 @@
     const totMin = myPts + pMin, totMax = myPts + pMax, totMid = (totMin + totMax) / 2;
     const lb = lastBid(seq);
     const mustBid = ctx.forcing || (ctx.gf && !reachedGame(seq));
-    const notes = [`パートナーは${fmt(pMin)}〜${fmt(p.hcp[1])}点と推定、合計${fmt(totMin)}〜${fmt(totMax)}点`];
+    const notes = [`パートナーは${fmt(pMin)}〜${fmt(p.hcp[1])}点と推定${pMax < p.hcp[1] ? `（強ければパートナーがもう一度ビッドするので${fmt(pMax)}点までとして計算）` : ''}、合計${fmt(totMin)}〜${fmt(totMax)}点`];
 
     // フィット（自分の枚数 + パートナーの最低枚数 ≥ 8）
     let fit = null;
