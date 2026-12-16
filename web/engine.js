@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.10';
+  const ENGINE_VERSION = '0.39.11';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -54,6 +54,18 @@
   // hand = {S:'AKQ2', H:'T9', D:'...', C:'...'}（強い順の文字列）
   // ------------------------------------------------------------------
   const HCP = { A: 4, K: 3, Q: 2, J: 1 };
+  // パートナーのテイクアウト・ダブル（リオープン・バランシングも）をパスしてペナルティにする条件（v0.39.3の条件＋ギリギリなら合計20点）：
+  //   敵のスートが5枚以上で4点以上、または4枚以上でトップ3枚（AKQ）のうち2枚以上。
+  //   内容がギリギリ（5枚以上でAKQの2枚、4枚以上でAKQの3枚がそろっていない）なら、パートナーの最低点と合わせてHCPが20点以上
+  //   pMin＝パートナーのダブルの最低点。戻り値：パスしてよいなら説明の文字列、だめなら null
+  function penaltyPass(h, Y, pMin) {
+    const n = h.len[Y];
+    if (!((n >= 5 && h.sHcp[Y] >= 4) || (n >= 4 && h.top3(Y) >= 2))) return null;
+    const good = (n >= 5 && h.top3(Y) >= 2) || (n >= 4 && h.top3(Y) === 3);
+    if (good) return `${JA_SUIT[Y]}が内容の良い${n}枚`;
+    const tot = h.rawHcp + pMin;
+    return tot >= 20 ? `${JA_SUIT[Y]}が${n}枚（内容はギリギリだが、パートナーの最低${pMin}点と合わせて${tot}点）` : null;
+  }
   function evaluate(hand) {
     const len = {}, sHcp = {};
     let hcp = 0;
@@ -897,10 +909,10 @@
       const nt = () => {
         if (!noUM) return null;
         if (opp.oc && maj && levelOf(seq[0]) === 1) {
-          // パートナーの1Mオーバーコール：1NT＝セミフォーシングの1NTと同じ6〜12点（11〜12点は1NTの後に2NT）、2NT＝13〜14点、3NT＝15点以上
+          // パートナーの1Mオーバーコール：1NT＝8〜12点（11〜12点は1NTの後に2NT）、2NT＝13〜14点、3NT＝15点以上
           if (v >= 15 && stop) return R('3N', `${T(Y)}のストッパーがあり15点以上なので3NT`);
           if (v >= 13 && stop) return R('2N', `${T(Y)}のストッパーがあり13〜14点なので2NT`);
-          if (v >= 6 && v < 13 && ok('1N', seq, opp)) return R('1N', `6〜12点なので1NT（1Mオープンへのセミフォーシングの1NTと同じ範囲。11〜12点はこの後2NT）${stop ? '' : '（ストッパーがなくても点数があればビッドする）'}`);
+          if (v >= 8 && v < 13 && ok('1N', seq, opp)) return R('1N', `8〜12点なので1NT（11〜12点はこの後2NT）${stop ? '' : '（ストッパーがなくても点数があればビッドする）'}`);
           return null;
         }
         if (v >= 13 && stop) return R('3N', `${T(Y)}のストッパーがあり13〜15点なので3NT`);
@@ -1063,7 +1075,9 @@
       const R = (call, why) => call && ok(call, seq, opp) ? { call, why } : null;
       const hon = [...h.hand[Y]].filter(c => 'AKQJT'.includes(c)).length;
       let r;
-      if (h.len[Y] >= 5 || (h.len[Y] >= 4 && hon >= 2)) return { call: 'P', why: `${T(Y)}が${h.len[Y]}枚あり（ペナルティ）、ダブルをパスして守る` };
+      // 1の代：敵のスートの内容と点数で決める（v0.39.3の条件＋ギリギリなら合計20点）。2の代以上：長さで決める（切り札の長さが大事）
+      if (levelOf(opp.call) === 1) { const pp = penaltyPass(h, Y, 12); if (pp) return { call: 'P', why: `${pp}なので、リオープンのダブルをパスしてペナルティにする` }; }
+      else if (h.len[Y] >= 5 || (h.len[Y] >= 4 && hon >= 2)) return { call: 'P', why: `${T(Y)}が${h.len[Y]}枚あり（ペナルティ）、ダブルをパスして守る` };
       const M = unbid(X, Y).filter(m => h.len[m] >= 4).sort((a, b) => h.len[b] - h.len[a])[0];
       if (M) { const c = v >= 9 ? jump(M, seq, opp, 1) : cheap(M, seq, opp); if ((r = R(c, `${T(M)}4枚以上なので${callText(c)}${v >= 9 ? '（9点以上なのでジャンプ）' : ''}`)) || (r = R(cheap(M, seq, opp), `${T(M)}4枚以上`))) return r; }
       if (isMaj(X) && h.len[X] >= 3 && (r = R(cheap(X, seq, opp), `${T(X)}に3枚サポートがあるので${callText(cheap(X, seq, opp))}`))) return r;
@@ -1202,9 +1216,9 @@
         }
         if (!isBid(call)) return { shows: { hcp: [0, 9] } };
         const s = call[1], lv = levelOf(call), ch = cheap(s, before, opp);
-        // パートナーの1Mオーバーコール（10点くらいからの手が多い）へのNT：1NT＝セミフォーシングの1NTと同じ6〜12点、2NT＝13〜14点、3NT＝15点以上
+        // パートナーの1Mオーバーコール（10点くらいからの手が多い）へのNT：1NT＝8〜12点（1NTの後の2NT＝11〜12点）、2NT＝13〜14点、3NT＝15点以上
         const ocM = opp.oc && maj && levelOf(before[0]) === 1;
-        if (call === '1N') return { shows: { hcp: ocM ? [6, 12.99] : [8, 10.99] } };
+        if (call === '1N') return { shows: { hcp: ocM ? [8, 12.99] : [8, 10.99] } };
         if (call === '2N') return { shows: { hcp: ocM ? [13, 14.99] : [11, 12.99], stop: [Y] } };
         if (call === '3N') return { shows: { hcp: ocM ? [15, 17.99] : [13, 15.99], stop: [Y] } };
         if (s === X) {
@@ -6178,7 +6192,8 @@
               const myBids = auction.filter((c, i) => isBid(c) && i % 4 === n % 4);
               if (myBids.length) {
                 const h0 = evaluate(hand), Y = b[1], mine0 = myBids[0][1];
-                if (h0.len[Y] >= 4 && h0.sHcp[Y] >= 4) return { call: 'P', why: `パートナーのバランシングのダブルに、${JA_SUIT[Y]}が${h0.len[Y]}枚で点もあるのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' };
+                if (levelOf(b) === 1) { const pp = penaltyPass(h0, Y, directX ? 12 : 8); if (pp) return { call: 'P', why: `パートナーの${directX ? '' : 'バランシングの'}ダブルに、${pp}なのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' }; }
+                else if (h0.len[Y] >= 4 && h0.sHcp[Y] >= 4) return { call: 'P', why: `パートナーのバランシングのダブルに、${JA_SUIT[Y]}が${h0.len[Y]}枚で点もあるのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' };
                 const Mj = ['S', 'H'].find(t => t !== Y && t !== mine0 && h0.len[t] >= 4 && cheapOf(t) && levelOf(cheapOf(t)) <= 3 && !oppShown.includes(t));
                 if (Mj) return { call: cheapOf(Mj), why: `パートナーのバランシングのダブルに、${JA_SUIT[Mj]}4枚があるので${callText(cheapOf(Mj))}`, source: 'rule', ruleId: 'bal' };
                 if (mine0 !== 'N' && cheapOf(mine0) && levelOf(cheapOf(mine0)) <= 3) return { call: cheapOf(mine0), why: `パートナーのバランシングのダブル（8点くらいから）に、すでに示した${JA_SUIT[mine0]}を一番安く${callText(cheapOf(mine0))}（ジャンプはしない）`, source: 'rule', ruleId: 'bal' };
@@ -6195,7 +6210,7 @@
                 const h0 = evaluate(hand), Y = b[1];
                 if (five && pc[1] !== Y) {
                   const Z = pc[1], cz = cheapOf(Z);
-                  if (((h0.len[Y] >= 5 && h0.sHcp[Y] >= 4) || (h0.len[Y] >= 4 && h0.top3(Y) >= 2)) && h0.len[Z] <= 2) return { call: 'P', why: `パートナーのダブルに、${JA_SUIT[Y]}が${h0.len[Y]}枚で点もあるのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' };
+                  { const pp = h0.len[Z] <= 2 && penaltyPass(h0, Y, directX ? 12 : 8); if (pp) return { call: 'P', why: `パートナーのダブルに、${pp}なのでパス（ペナルティ）`, source: 'rule', ruleId: 'bal' }; }
                   if (h0.len[Z] >= 2 && cz && levelOf(cz) <= 3) return { call: cz, why: `パートナーのダブルに、パートナーが5枚以上を約束した${JA_SUIT[Z]}に${h0.len[Z]}枚（7枚以上のフィットが確定）なので一番安い${callText(cz)}（ほかのスートは枚数の保証がない）`, source: 'rule', ruleId: directX ? 'tox' : 'bal' };
                 }
               }
@@ -6380,12 +6395,12 @@
       return pipeline();
     }
     // 1m-(1x)-1M のように1の代のニュースートで応答した後は、フリーランの1Mレスポンスと同じ（NTは敵のスートのストッパーが必要）
-    // パートナーの1Mオーバーコールに1NT（セミフォーシングの1NTと同じ6〜12点）で答えた後は、1M-1NTのフリーランの仕組みを使う。
+    // パートナーの1Mオーバーコールに1NT（8〜12点）で答えた後は、1M-1NTのフリーランの仕組みを使う。
     //   ただしオーバーコーラーはオープンの点数がなく、セミバランス以下（5422・6322まで）ならパスする
     const compNT = compOpp && compOpp.oc && seq.length >= 2 && /^1[HS]$/.test(seq[0]) && seq[1] === '1N';
     if (compNT && seq.length === 2) {
       const semi = ['4333', '4432', '5332', '5422', '6322'].includes(h.pattern);
-      if (semi && h.adj < 11.5) return { call: 'P', why: `パートナーの1NT（6〜12点）に、オープンの点数がなく（${fmt(h.adj)}点）セミバランス以下の形なのでパス`, source: 'rule', ruleId: 'comp' };
+      if (semi && h.adj < 11.5) return { call: 'P', why: `パートナーの1NT（8〜12点）に、オープンの点数がなく（${fmt(h.adj)}点）セミバランス以下の形なのでパス`, source: 'rule', ruleId: 'comp' };
     }
     const compFree = compOpp && seq.length >= 2 && ((isBid(seq[1]) && levelOf(seq[1]) === 1 && seq[1][1] !== 'N' && seq[1][1] !== compOpp.s) || compNT);
     // パートナーが2回目以降に敵のスートをビッド（キュービッド＝GFの強い手で、ストッパーを探している）
