@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.9';
+  const ENGINE_VERSION = '0.39.10';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -896,6 +896,13 @@
       };
       const nt = () => {
         if (!noUM) return null;
+        if (opp.oc && maj && levelOf(seq[0]) === 1) {
+          // パートナーの1Mオーバーコール：1NT＝セミフォーシングの1NTと同じ6〜12点（11〜12点は1NTの後に2NT）、2NT＝13〜14点、3NT＝15点以上
+          if (v >= 15 && stop) return R('3N', `${T(Y)}のストッパーがあり15点以上なので3NT`);
+          if (v >= 13 && stop) return R('2N', `${T(Y)}のストッパーがあり13〜14点なので2NT`);
+          if (v >= 6 && v < 13 && ok('1N', seq, opp)) return R('1N', `6〜12点なので1NT（1Mオープンへのセミフォーシングの1NTと同じ範囲。11〜12点はこの後2NT）${stop ? '' : '（ストッパーがなくても点数があればビッドする）'}`);
+          return null;
+        }
         if (v >= 13 && stop) return R('3N', `${T(Y)}のストッパーがあり13〜15点なので3NT`);
         if (v >= 11 && v < 13 && stop) return R('2N', `${T(Y)}のストッパーがあり11〜12点なので2NT`);
         if (v >= 8 && v < 11 && ok('1N', seq, opp)) return R('1N', `8〜10点なので1NT${stop ? '' : '（ストッパーがなくても点数があればビッドする）'}`);
@@ -950,6 +957,11 @@
       if (rs === Y && rankOf(r1) > rankOf('3' + X)) return null;
       // NTの応答
       if (r1 === '1N') { if (v >= 17 && stop) return R('3N', '1NT（8〜10点）に対してゲームの点数なので3NT'); if (v >= 15) return R('2N', '1NT（8〜10点）に対して強いので2NTで招待'); return h.len[X] >= 6 ? R(cheap(X, seq, opp), `${T(X)}6枚以上なのでリビッド`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('1NT（8〜10点）でゲームの可能性が低いのでパス'); }
+      if (r1 === '2N' && opp.oc && maj && levelOf(seq[0]) === 1) {
+        // パートナーの1Mオーバーコールへの直接の2NT＝13〜14点：合わせて25点に届く11点以上なら3NT（6枚以上のメジャーなら4M）
+        if (v >= 11) return (h.len[X] >= 6 && R('4' + X, `2NT（13〜14点）に、${T(X)}6枚以上で合わせてゲームの点数なので4${SYM[X]}`)) || R('3N', '2NT（13〜14点）に、合わせてゲームの点数（11点以上）なので3NT') || P('そのビッドが言えない（代が高すぎる）のでパス');
+        return h.len[X] >= 6 ? R('3' + X, `2NT（13〜14点）に、最低で${T(X)}6枚以上なので3${SYM[X]}`) || P('そのビッドが言えない（代が高すぎる）のでパス') : P('2NT（13〜14点）に、最低（11点未満）なのでパス');
+      }
       if (r1 === '2N') return v >= 13.5 ? R('3N', '2NT（11〜12点）の招待を受けて3NT') || P('そのビッドが言えない（代が高すぎる）のでパス') : P('2NT（11〜12点）の招待を断ってパス');
       if (r1 === '3N') return P('パートナーがゲームを決めたのでパス');
       // レイズ
@@ -1190,9 +1202,11 @@
         }
         if (!isBid(call)) return { shows: { hcp: [0, 9] } };
         const s = call[1], lv = levelOf(call), ch = cheap(s, before, opp);
-        if (call === '1N') return { shows: { hcp: [8, 10.99] } };
-        if (call === '2N') return { shows: { hcp: [11, 12.99], stop: [Y] } };
-        if (call === '3N') return { shows: { hcp: [13, 15.99], stop: [Y] } };
+        // パートナーの1Mオーバーコール（10点くらいからの手が多い）へのNT：1NT＝セミフォーシングの1NTと同じ6〜12点、2NT＝13〜14点、3NT＝15点以上
+        const ocM = opp.oc && maj && levelOf(before[0]) === 1;
+        if (call === '1N') return { shows: { hcp: ocM ? [6, 12.99] : [8, 10.99] } };
+        if (call === '2N') return { shows: { hcp: ocM ? [13, 14.99] : [11, 12.99], stop: [Y] } };
+        if (call === '3N') return { shows: { hcp: ocM ? [15, 17.99] : [13, 15.99], stop: [Y] } };
         if (s === X) {
           if (maj && call === '3' + X && ch !== '3' + X) return { shows: { [X]: [4, 13], hcp: [3, 6.99] } };
           return { shows: { [X]: [maj ? 3 : 4, 13], hcp: [6, 10.99] } };
@@ -6366,7 +6380,14 @@
       return pipeline();
     }
     // 1m-(1x)-1M のように1の代のニュースートで応答した後は、フリーランの1Mレスポンスと同じ（NTは敵のスートのストッパーが必要）
-    const compFree = compOpp && seq.length >= 2 && isBid(seq[1]) && levelOf(seq[1]) === 1 && seq[1][1] !== 'N' && seq[1][1] !== compOpp.s;
+    // パートナーの1Mオーバーコールに1NT（セミフォーシングの1NTと同じ6〜12点）で答えた後は、1M-1NTのフリーランの仕組みを使う。
+    //   ただしオーバーコーラーはオープンの点数がなく、セミバランス以下（5422・6322まで）ならパスする
+    const compNT = compOpp && compOpp.oc && seq.length >= 2 && /^1[HS]$/.test(seq[0]) && seq[1] === '1N';
+    if (compNT && seq.length === 2) {
+      const semi = ['4333', '4432', '5332', '5422', '6322'].includes(h.pattern);
+      if (semi && h.adj < 11.5) return { call: 'P', why: `パートナーの1NT（6〜12点）に、オープンの点数がなく（${fmt(h.adj)}点）セミバランス以下の形なのでパス`, source: 'rule', ruleId: 'comp' };
+    }
+    const compFree = compOpp && seq.length >= 2 && ((isBid(seq[1]) && levelOf(seq[1]) === 1 && seq[1][1] !== 'N' && seq[1][1] !== compOpp.s) || compNT);
     // パートナーが2回目以降に敵のスートをビッド（キュービッド＝GFの強い手で、ストッパーを探している）
     // オーバーコーラーの2回目の敵のスート（2の代、ジャンプなし）
     const ocRebidY = compOpp && compOpp.oc && seq.length === 3 && isBid(seq[2]) && seq[2][1] === compOpp.s && levelOf(seq[2]) === 2 && !isMaj(compOpp.s);
