@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.12';
+  const ENGINE_VERSION = '0.39.13';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -310,10 +310,11 @@
     // 6322で6枚のマイナーの内容が悪い（AKQが1枚以下）なら1NTでもよい
     // 6枚マイナーの6322は1NTでよい（3のレベルのリビッドには弱いことが多い）
     if (h.pattern === '6322') { const six = SUITS.find(s => h.len[s] === 6); if (!isMaj(six)) return true; }
-    // 5枚マイナーの5422：ダブルトンが2つともA・K・Qを含む（ストッパーになる）なら1NT（AQ75.AJ.J6543.A4 など）
+    // 5枚マイナーの5422：5431と同じく、5枚スートの内容が悪い（AKQが1枚以下かつAKQJ10が3枚以下）か、パートナーがパスしているなら1NT
+    //   （AQ75.AJ.J6543.A4 など。ダブルトンの内容は問わない）
     if (h.pattern === '5422') {
-      const five = SUITS.find(s => h.len[s] === 5), twos = SUITS.filter(s => h.len[s] === 2);
-      if (!isMaj(five) && twos.every(s => /[AKQ]/.test(h.hand[s]))) return true;
+      const five = SUITS.find(s => h.len[s] === 5);
+      if (!isMaj(five) && ((h.top3(five) <= 1 && h.top5(five) <= 3) || (c && c.pos >= 2))) return true;
     }
     // 6331で6枚マイナーの内容が悪く（AKQが1枚以下）、シングルトンがA・K・Q
     if (h.pattern === '6331') {
@@ -331,7 +332,7 @@
   R('', '1N', (h, c) => ntShape(h, c) && between(h.adjNoLen, 15, 17), { hcp: [15, 17], ...BAL_SHOWS, S: [1, 5], H: [1, 5], D: [1, 5], C: [1, 5] },
     h => h.balanced ? 'バランスハンド15〜17点なので1NTオープン'
       : h.pattern === '4441' ? '15〜17点で、シングルトンがA・K・Qなので1NTオープン'
-      : h.pattern === '5422' ? '15〜17点の5枚マイナーの5422で、ダブルトンが2つともA・K・Qを含む（止まっている）ので1NTオープン'
+      : h.pattern === '5422' ? '15〜17点の5枚マイナーの5422。5枚スートの内容が悪いかパートナーがパスしている（そのスートのスラムを逃す心配が小さい）ので1NTオープン'
       : h.pattern === '6322' || h.pattern === '6331' ? '15〜17点の6枚マイナーで、1NTオープン（3の代のリビッドには弱い）'
       : '15〜17点の5431。シングルトンがA・K・Qで、5枚スートの内容が悪いかパートナーがパスしている（そのスートのスラムを逃す心配が小さい）ので1NTオープン');
   for (const s of ['S', 'H', 'D']) {
