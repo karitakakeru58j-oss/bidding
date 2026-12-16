@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.39.8';
+  const ENGINE_VERSION = '0.39.9';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -5813,12 +5813,28 @@
 
   let COMP_OPP = null; // buildContext中の解釈で使う（敵のオーバーコール）
   let CONTESTED = false; // buildContext中の解釈で使う（敵がパス以外のコールをした）
-  function chooseCall(hand, auction, dealer, examples) {
+  function chooseCall(hand, auction, dealer, examples, shift = 0) {
     const h = evaluate(hand);
+    if (shift) { h.adj += shift; h.hcp += shift; h.adjNoLen += shift; h.rawHcp += shift; }
     const { seq, seqSeats, passedSeats } = analyze(auction, dealer);
     const d = SEATS.indexOf(dealer);
     const mySeat = SEATS[(d + auction.length) % 4];
     if (mySeat === 'E' || mySeat === 'W') return { call: 'P', why: '相手はパス（今は競り合いなし）', source: 'rule' };
+    // パートナーのバランシングのスートのオーバーコール（敵の1の代のオープン → P → P → パートナーのノンジャンプのスート）の後：
+    //   直接のオーバーコール（1♦-(1♠)-P-?）と同じ仕組みで、アドバンサーは借りたKの分3点を引き、バランシングした人は3点を足して考える
+    //   （1♦-P-P-1♠-P-? は 1♦-1♠-P-? と同じに扱う。一度パスしていても、敵のオープンの直後のパスは手を制限しない）
+    if (!shift) {
+      const b0 = auction.findIndex(c => c !== 'P'), sAt = i => SEATS[(d + i) % 4], oppAt = i => sAt(i) === 'E' || sAt(i) === 'W';
+      const z = auction[b0 + 3];
+      if (b0 >= 0 && oppAt(b0) && /^1[CDHS]$/.test(auction[b0]) && auction[b0 + 1] === 'P' && auction[b0 + 2] === 'P'
+        && isBid(z || '') && z[1] !== 'N' && z === cheapest(z[1], [auction[b0]]) && auction.length >= b0 + 5) {
+        const bal = sAt(b0 + 3), meBal = bal === mySeat;
+        const hypo = [auction[b0], z, ...auction.slice(b0 + 4)];
+        const d2 = SEATS[(SEATS.indexOf(bal) + 3) % 4];
+        const r = chooseCall(hand, hypo, d2, examples, meBal ? 3 : -3);
+        return { ...r, why: r.why + (meBal ? '（バランシングのオーバーコールなので、借りたKの分3点を足して直接のオーバーコールと同じに考える）' : '（パートナーのバランシングのオーバーコールなので、借りたKの分3点を引いて直接のオーバーコールへの応答と同じに考える）') };
+      }
+    }
     // 相手のビッドがあるとき：今は「敵のオープンの直後の介入（オーバーコール）」だけに対応
     let compOpp = null; // 敵のオーバーコールの後（3番手・オープナーのリビッド）
     let compX = null;   // 敵のテイクアウトダブルの後
