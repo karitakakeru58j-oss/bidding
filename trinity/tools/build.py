@@ -15,6 +15,8 @@
          python3 trinity/tools/build.py --dump  （判定結果を人が読める形で表示）
 """
 import json, re, sys, pathlib, collections
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import rate as R
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "cards_raw.json"
@@ -92,8 +94,9 @@ def split_abilities(card):
 # ---------------------------------------------------------------- 文の解析
 def split_cost(text):
     """'〈ソウルフレア1〉-このカードのソウルを1枚墓地に送る ▶効果' → (cost, effect)"""
-    if "▶" in text:
-        i = text.index("▶")
+    m = re.search(r"▶(?!から)", text)
+    if m:
+        i = m.start()
         return text[:i].strip(), text[i + 1:].strip()
     return "", text
 
@@ -161,7 +164,7 @@ ACTIONS = [
     ("bounce", "手札に戻す(戦場から)", r"(持ち主の)?手札に戻す|手札に戻し(?!た)", True),
     ("tograve", "墓地に送る(戦場から)", r"墓地に送る|墓地へ送る|墓地に送り", True),
     ("rest", "レストさせる", r"\(?レスト\)?\s*(レスト)?(する|させる)|レストさせ", True),
-    ("powerdown", "パワーを下げる", r"パワーを?\s*-\s*\d+|パワー「1000」として扱う", True),
+    ("powerdown", "パワーを下げる", r"パワー(を|が)?\s*-\s*\d+|パワー「1000」として扱う", True),
     ("steal", "コントロールを得る", r"コントロールを得る", True),
     ("toshadow", "シャドーゾーンに裏向きで置く", r"裏向きにして(持ち主の)?(シャドーゾーン)?に?置く|裏向きにして置く", True),
     ("battle", "バトルさせる", r"バトルさせ", True),
@@ -169,7 +172,7 @@ ACTIONS = [
     ("draw", "カードを引く", r"カードを\d+枚引く|カードを引く|まで(カードを)?引く|枚数のカードを引く|カードを1枚引く", False),
     ("tutor", "山札から探す(サーチ)", r"山札から.*探し", False),
     ("recur", "墓地から手札に戻す", r"墓地から.*手札に(戻す|加える)|墓地にある.*手札に戻す|墓地の.*手札に戻す", False),
-    ("reanimate", "墓地から戦場に出す", r"墓地から.*戦場に出す|墓地.*から選び、戦場に出す|墓地から選び、戦場に出す", False),
+    ("reanimate", "墓地から戦場に出す", r"墓地から.*戦場に出す|選ばれなかったユニットを戦場に出す|墓地.*から選び、戦場に出す|墓地から選び、戦場に出す", False),
     ("cheat", "手札から戦場に出す", r"手札から.*戦場に出す|手札から.*1体、戦場に出す", False),
     ("decksummon", "山札から戦場に出す", r"山札.*戦場に出す|それが\(ドラゴン\)なら戦場に出す", False),
     ("soulsummon", "ソウルから戦場に出す", r"ソウルから.*戦場に出す", False),
@@ -177,18 +180,18 @@ ACTIONS = [
     ("counter+", "▽カウンターを増やす", r"▽トリニティカウンター\s*\+\d|▽トリニティカウンターを追加|▽トリニティカウンターを\d+個追加|カウンターを追加|個数を倍|「5個」にする", False),
     ("counter-", "相手の▽カウンターを減らす", r"(各対戦相手|プレイヤー)の?リザーブから.*取り除く", False),
     ("color+", "カラーを増やす", r"基本カラーを?\d?枚?(加える|追加)|基本カラーカードをアクティブ|カラーゾーンのカードを\d+枚まで選び、アクティブ", False),
-    ("soul+", "ソウルに入れる", r"ソウルに入れ", False),
+    ("soul+", "ソウルに入れる", r"ソウルに入れ|ソウルに好きなように入れる", False),
     ("mill", "山札から墓地に送る", r"山札の上から(カードを)?\d+枚を?墓地", False),
     ("discard", "手札を捨てる", r"手札を(\d+枚|すべて)捨て", False),
     ("untap", "アクティブにする", r"アクティブにする", True),
     ("pump", "パワー/ブレイクを上げる", r"パワー\s*\+|ブレイク\s*\+|パワー\d+・ブレイク\d+のカードとして扱う|ブレイクは\+", True),
-    ("indestructible", "破壊されても戦場を離れない", r"破壊されても戦場を離れない|効果で破壊されない|戦場に残る", False),
+    ("indestructible", "破壊されても戦場を離れない", r"破壊されても戦場を離れない|効果で破壊されない", False),
     ("untargetable", "選ばれない", r"選ばれない", False),
     ("fog", "アタックされない/ダメージ無効", r"アタックされない|ダメージがヒットしない", False),
     ("extraturn", "追加ターン", r"追加の1ターン", False),
     ("cantblock", "ブロックできない", r"ブロックできない", False),
     ("copyburst", "他のバースト効果を使う", r"【バースト】効果を(1つ選び、)?(自分が)?使用|バースト】効果を使用", False),
-    ("copyetb", "【登場時】を再使用", r"【登場時】を(▶から)?使用|【登場時】を1つ選び、使用|【登場時】は効果が2回", False),
+    ("copyetb", "【登場時】を再使用", r"【登場時】を(▶から)?使用|【登場時】を1つ選び、使用|【登場時】は効果が2回|【破壊時】から、いずれか1つを選び使用", False),
     ("main2", "直ちにメインフェイズ2", r"直ちにメインフェイズ2", False),
     ("selfdmg", "自分がダメージを受ける", r"ダメージを受ける|自分は\d+ダメージを受ける", False),
     ("equip", "装備する", r"装備する", False),
@@ -610,6 +613,18 @@ def build():
             "ab": abil, "P": P, "W": W, "roles": roles(c, abil) + o.get("roles", []),
             "bs": bs, "bwhy": bwhy, "note": o.get("note", ""),
         })
+        ms, ls, mi, li = R.rate(c, abil)
+        if "main" in o.get("rate", {}):
+            mi.append(("手で補正（overrides.json）", round(o["rate"]["main"] - ms, 2))); ms = o["rate"]["main"]
+        if "life" in o.get("rate", {}):
+            li.append(("手で補正（overrides.json）", round(o["rate"]["life"] - ls, 2))); ls = o["rate"]["life"]
+        out[-1].update({"rm": ms, "rl": ls, "rmi": mi, "rli": li})
+    gm = R.grade_all(out, "rm")
+    withb = [c for c in out if c["rli"] and c["rli"][0][0] != "バースト効果なし"]
+    gl = R.grade_all(withb, "rl")
+    for c in out:
+        c["gm"] = gm(c["rm"])
+        c["gl"] = gl(c["rl"]) if c in withb else "-"
     return out
 
 LABEL = {a[0]: a[1] for a in ACTIONS}

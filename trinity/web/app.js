@@ -41,6 +41,21 @@ const PRESETS = [
   ['メインフェイズ2', {a:'main2'}],
 ];
 
+// ------------------------------------------------------------ 評価（自動＋自分の評価）
+const MY = store.get('td-my', {});
+const GVAL = {S: 3.4, A: 2.5, B: 1.8, C: 1.2, D: 0.5};
+const myMain = c => MY[c.id] ? GVAL[MY[c.id]] : c.rm;
+const gradeOf = c => MY[c.id] || c.gm;
+const badge = (g, l, mine) => `<span class="gr g${esc(g)}${mine ? ' mine' : ''}" title="${esc(l)}">${esc(l)} <b>${esc(g)}</b></span>`;
+function rateBlock(c) {
+  const rows = (lst) => lst.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v ? (v > 0 ? '+' : '') + v.toFixed(2) : ''}</td></tr>`).join('');
+  return `<details class="rate"><summary>評価の内訳（メイン ${esc(c.rm.toFixed(2))}${c.gl !== '-' ? '／ライフ ' + esc(c.rl.toFixed(2)) : ''}）</summary>
+    <table><tbody><tr><th colspan="2">メインで使ったとき（カード何枚分か）</th></tr>${rows(c.rmi)}
+    ${c.gl !== '-' ? `<tr><th colspan="2">ライフでめくれたとき（バースト）</th></tr>${rows(c.rli)}` : ''}</tbody></table>
+    <label class="chk">自分の評価 <select data-my="${esc(c.id)}"><option value="">自動（${esc(c.gm)}）</option>${'SABCD'.split('').map(g => `<option ${MY[c.id] === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+  </details>`;
+}
+
 // ------------------------------------------------------------ 共通表示
 const colClass = c => c.col.length === 1 ? 'c-' + c.col[0] : '';
 const dots = c => `<span class="dots">${(c.col.length ? c.col : ['無']).map(x => `<i class="dot ${esc(x)}"></i>`).join('')}</span>`;
@@ -75,7 +90,8 @@ function cardTile(c, opt = {}) {
       ${c.pow != null ? `<div class="pb">${esc(c.pow)}<small>パワー</small>${c.brk ? esc(c.brk) + '<small>ブレイク</small>' : ''}</div>` : ''}
     </div>
     <div class="abs">${abs || '<div class="ab">（効果なし）</div>'}</div>
-    <div class="cf"><div class="roles">${roles}${c.bs ? `<span class="bsc">バースト評価 ${esc(c.bs)}</span>` : ''}</div>
+    <div class="grs">${badge(gradeOf(c), 'メイン', !!MY[c.id])}${c.gl !== '-' ? badge(c.gl, 'ライフ') : '<span class="seglab">バースト効果なし</span>'}${rateBlock(c)}</div>
+    <div class="cf"><div class="roles">${roles}</div>
       <button class="ghost small" data-syn="${esc(c.id)}">シナジー</button>
       <button class="small" data-add="${esc(c.id)}">＋デッキ</button></div>
   </article>`;
@@ -113,6 +129,8 @@ function filterPass(c, f) {
   if (has('sp') && !f.sp.some(x => c.sp.includes(x))) return false;
   if (has('kw') && !f.kw.every(x => c.kw.includes(x) || c.aura.includes(x))) return false;
   if (has('role') && !f.role.every(x => c.roles.includes(x))) return false;
+  if (has('gm') && !f.gm.includes(gradeOf(c))) return false;
+  if (has('gl') && !f.gl.includes(c.gl)) return false;
   if (f.cmin !== '' && f.cmin != null && (c.cost == null || c.cost < +f.cmin)) return false;
   if (f.cmax !== '' && f.cmax != null && (c.cost == null || c.cost > +f.cmax)) return false;
   return true;
@@ -157,7 +175,8 @@ function runSearch() {
     cost: (a, b) => num(a.c.cost) - num(b.c.cost),
     'cost-d': (a, b) => num(b.c.cost) - num(a.c.cost),
     'pow-d': (a, b) => num(b.c.pow) - num(a.c.pow),
-    'bs-d': (a, b) => b.c.bs - a.c.bs,
+    'bs-d': (a, b) => b.c.rl - a.c.rl,
+    'rm-d': (a, b) => myMain(b.c) - myMain(a.c),
     name: (a, b) => (a.c.ruby || a.c.name).localeCompare(b.c.ruby || b.c.name, 'ja'),
   }[k] || (() => 0);
   out.sort(cmp);
@@ -201,6 +220,8 @@ const FILTERS = () => {
     ['col', '色', COLORS.concat(['多色', '無色'])],
     ['type', 'タイプ', ['ユニット', 'スペル', 'シャドーユニット', 'シャドースペル']],
     ['sub', 'サブタイプ', ['ショット', '設置', '装備', 'なし']],
+    ['gm', 'メイン評価', ['S', 'A', 'B', 'C', 'D']],
+    ['gl', 'ライフ評価', ['S', 'A', 'B', 'C', 'D', '-']],
     ['rar', 'レアリティ', ['エピック', 'レジェンド', 'レア', 'アンコモン', 'コモン']],
     ['sp', '種族', SPECIES],
     ['role', '役割', roles],
@@ -374,17 +395,17 @@ function pickScore(c, pool, top2) {
   let colFit = 0;
   if (c.type.startsWith('シャドー') || !cc.length) colFit = 1;
   else if (top2.length) colFit = cc.every(x => top2.includes(x)) ? 2 : cc.some(x => top2.includes(x)) ? 0.8 : -1;
-  const rar = {エピック: 1, レジェンド: 2.5, レア: 1.5, アンコモン: 0.5, コモン: 0}[c.rar] || 0;
-  const life = Math.max(0, c.bs) * 0.5;
-  const void_ = c.bs < 0 ? -4 : 0;
+  // 強さ：メイン評価（色が合わないなら半分）とライフ評価の高いほう寄り
+  const power = myMain(c) * (colFit < 0 ? 0.5 : 1);
+  const life = Math.max(0, c.rl) * 0.4;
   why = Object.entries(agg).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => synLabel(t));
-  return {s: s + colFit + rar + life + void_, syn: s, colFit, rar, life, why};
+  return {s: 0.5 * s + colFit + 1.5 * power + life, syn: s, colFit, power, life, why};
 }
 function deckRow(x, i) {
   const c = BY.get(x.id);
   const zb = (z, l) => `<button class="${x.zone === z ? 'on' : ''}" data-zone="${z}" data-di="${i}">${l}</button>`;
   return `<div class="dl ${colClass(c)}"><div class="cost">${esc(costTxt(c))}</div>
-    <div><div class="nm" data-syn="${esc(c.id)}">${esc(c.name)}</div><div class="meta">${dots(c)}${esc(typeTxt(c))}${c.bs ? '・バースト評価 ' + esc(c.bs) + '（' + esc(c.bwhy) + '）' : ''}</div></div>
+    <div><div class="nm" data-syn="${esc(c.id)}">${esc(c.name)}</div><div class="meta">${dots(c)}${esc(typeTxt(c))}・メイン${esc(gradeOf(c))}・ライフ${esc(c.gl)}</div></div>
     <div class="acts">${isEpic(c) ? zb('epic', 'エピック') : zb('main', 'メイン') + zb('life', 'ライフ')}${zb('rest', '保留')}<button data-del="${i}" aria-label="削除">×</button></div></div>`;
 }
 function hbars(rows, max) {
@@ -413,18 +434,21 @@ function renderDeck() {
   const roleNames = ['除去', '全体除去', 'ドロー・回収', 'カウンター', 'カラー加速'];
   const roleCnt = roleNames.map(r => [r, main.filter(c => c.roles.includes(r)).length]);
   const types = ['ユニット', 'スペル', 'シャドーユニット', 'シャドースペル'].map(t => [t.replace('シャドー', 'S'), main.filter(c => c.type === t).length]);
-  const lifeAvg = life.length ? (life.reduce((s, c) => s + c.bs, 0) / life.length).toFixed(1) : '-';
+  const lifeAvg = life.length ? (life.reduce((s, c) => s + c.rl, 0) / life.length).toFixed(2) : '-';
+  const mainAvg = main.length ? (main.reduce((s, c) => s + myMain(c), 0) / main.length).toFixed(2) : '-';
   const voids = life.filter(c => c.bs < 0).length;
   const mc = mainColors().slice(0, 2).map(x => x[0]);
   $('#deckStats').innerHTML = `
+    <div class="stat"><h3>メインの強さ</h3><div class="big">${esc(mainAvg)}<small> 平均（カード何枚分）</small></div>
+      <p class="seglab">${'SABCD'.split('').map(g => `${g} ${main.filter(c => gradeOf(c) === g).length}`).join('・')}</p></div>
     <div class="stat"><h3>枚数</h3><div class="big">${D.cards.length}<small> 枚（ドラフトは39枚）</small></div>
       <p class="seglab">メイン ${zones.main.length}/23・ライフ ${zones.life.length}/16・エピック ${zones.epic.length}/1</p></div>
     <div class="stat"><h3>メインの色 <small>（2色が目安）</small></h3>${hbars(colCnt, Math.max(1, ...colCnt.map(x => x[1])))}
       <p class="seglab">プールの主な色：${esc(mc.join('・') || '-')}</p></div>
     <div class="stat"><h3>メインのコスト</h3>${hbars(curve, Math.max(1, ...curve.map(x => x[1])))}</div>
     <div class="stat"><h3>メインの中身</h3>${hbars(types.concat(roleCnt), Math.max(1, ...types.concat(roleCnt).map(x => x[1])))}</div>
-    <div class="stat"><h3>ライフデッキ</h3><div class="big">${esc(lifeAvg)}<small> 平均バースト評価</small></div>
-      <p class="seglab">${voids ? `<span class="ng">自分がダメージを受けるカード ${voids}枚</span>` : 'バースト評価：除去+2・そのまま戦場に出る+2・ドロー・メインフェイズ2など'}</p></div>`;
+    <div class="stat"><h3>ライフデッキ</h3><div class="big">${esc(lifeAvg)}<small> 平均ライフ評価</small></div>
+      <p class="seglab">${voids ? `<span class="ng">自分がダメージを受けるカード ${voids}枚</span>` : 'SABCD'.split('').map(g => `${g} ${life.filter(c => c.gl === g).length}`).join('・') + `・バースト効果なし ${life.filter(c => c.gl === '-').length}`}</p></div>`;
   // 次のピック候補
   const pool = D.cards.map(x => BY.get(x.id));
   const inPool = new Set(D.cards.map(x => x.id));
@@ -434,16 +458,16 @@ function renderDeck() {
   $('#pickSugg').innerHTML = pool.length ? sc.map(x => `<div class="srow ${colClass(x.c)}"><div class="score">${x.s.toFixed(1)}<small>点</small></div>
      <div><div class="nm" data-syn="${esc(x.c.id)}">${esc(x.c.name)}${inPool.has(x.c.id) ? ' <small>（取得済み）</small>' : ''}</div>
        <div class="why">${dots(x.c)}C${esc(costTxt(x.c))}・${esc(typeTxt(x.c))}・${esc(x.c.rar)}</div>
-       <div class="why">シナジー ${x.syn.toFixed(1)}${x.why.length ? '（' + esc(x.why.join('・')) + '）' : ''}・色 ${x.colFit > 0 ? '+' : ''}${x.colFit}・レア度 +${x.rar}・バースト +${x.life.toFixed(1)}</div></div>
+       <div class="why">シナジー ${x.syn.toFixed(1)}${x.why.length ? '（' + esc(x.why.join('・')) + '）' : ''}・色 ${x.colFit > 0 ? '+' : ''}${x.colFit}・強さ ${esc(gradeOf(x.c))}（+${(1.5 * x.power).toFixed(1)}）・ライフ +${x.life.toFixed(1)}</div></div>
      <div class="acts"><button class="small" data-add="${esc(x.c.id)}">＋デッキ</button></div></div>`).join('')
-    : '<p class="empty">ピックしたカードを追加すると、プール全体と噛み合うカード・色が合うカード・レア度・バースト評価から次の候補を出します。</p>';
+    : '<p class="empty">ピックしたカードを追加すると、プール全体と噛み合うカード・色が合うカード・カードの強さ（評価）・ライフ評価から次の候補を出します。</p>';
 }
 function autoLife() {
   const top2 = mainColors().slice(0, 2).map(x => x[0]);
   const cand = D.cards.map((x, i) => ({x, i, c: BY.get(x.id)})).filter(o => o.x.zone !== 'epic' && !isEpic(o.c));
   const offColor = c => c.col.some(x => COLORS.includes(x)) && !c.col.some(x => top2.includes(x));
-  // ライフ向き：バースト評価が高い・メインの色ではない
-  cand.forEach(o => o.v = o.c.bs + (offColor(o.c) ? 2 : 0) - (o.c.bs <= 0 ? 0 : 0));
+  // ライフ向き＝ライフ評価 − メインで使ったときの価値（メインの色でないカードはメインで使えないので0）
+  cand.forEach(o => o.v = o.c.rl - (offColor(o.c) ? 0 : 0.8 * myMain(o.c)));
   cand.sort((a, b) => b.v - a.v);
   // メイン23枚を優先し、余りをライフへ（39枚そろえばちょうど16枚）
   const nLife = Math.max(0, Math.min(16, cand.length - 23));
@@ -523,6 +547,12 @@ $('#synBody').addEventListener('change', e => {
   renderSynergy();
 });
 suggestBox($('#synQ'), $('#synList'), c => openSynergy(c.id));
+document.addEventListener('change', e => {
+  const m = e.target.closest('[data-my]'); if (!m) return;
+  if (m.value) MY[m.dataset.my] = m.value; else delete MY[m.dataset.my];
+  store.set('td-my', MY); toast('自分の評価を保存しました（ピック候補にも使います）');
+  route(); if (curTab() === 'search') renderResults(false);
+});
 window.addEventListener('hashchange', route);
 
 bindSearch(); renderConds(); renderFilters(); renderResults(); bindDeck(); updateCount(); route();
