@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.40.1';
+  const ENGINE_VERSION = '0.40.2';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2535,6 +2535,10 @@
       const pFc = pFirst >= 0 ? auction[pFirst] : null;
       // パートナーのバランシングのダブル（パス-パスで流れてきたところのダブル）は8点くらいから
       const pBalX = pFc === 'X' && pFirst >= 2 && auction[pFirst - 1] === 'P' && auction[pFirst - 2] === 'P';
+      // 自分のテイクアウト・ダブルに（敵がパスした後）答えたパートナーのビッドは強制されたもので、0点のこともある
+      //   （判断には今までどおり6点くらいの見積もりを使う。0点で数えるとダブルした強い手がゲームに行けなくなる）
+      const dblTwice = auction.filter((c, i) => mine(i) && seatAt(i) === me && c === 'X').length >= 2;
+      const pForced = pFirst >= 2 && myFirst >= 0 && myFirst < pFirst && auction[pFirst - 2] === 'X' && seatAt(pFirst - 2) === me && auction[pFirst - 1] === 'P';
       const pMin = oppOpened ? (pFirst < 0 ? 0 : (myFirst < 0 || pFirst < myFirst) ? (pFc === '1N' ? 15 : pFc === 'X' ? (pBalX ? 8 : 12) : 8) : 6) : (pk && pk.hcp ? pk.hcp[0] : 0);
       const tot = h.adj + pMin;
       let li = -1; for (let i = n - 1; i >= 0; i--) if (isBid(auction[i])) { li = i; break; }
@@ -2560,13 +2564,23 @@
         return Math.max(ctxL, s === pOC ? 5 : seatAt(firstOf(s)) === me ? 3 : 4);
       };
       const fitLen = s => h.len[s] + pLen(s);
+      // 自分たちの1Mオープンに1NTで答えた手が、敵の割り込みの後に2の代で言ったニュースート（6枚以上）
+      const sixAfter1N = i => {
+        const c = auction[i];
+        if (!isBid(c) || levelOf(c) !== 2 || c[1] === 'N' || !mine(i)) return false;
+        const oi = auction.findIndex(x => x !== 'P');
+        if (oi < 0 || !mine(oi) || !/^1[HS]$/.test(auction[oi]) || auction[oi + 2] !== '1N' || seatAt(i) !== seatAt(oi + 2) || i <= oi + 2) return false;
+        if (c[1] === auction[oi][1] || oppSuits.includes(c[1])) return false;
+        if (!auction.slice(oi + 1, i).some((x, j) => !mine(oi + 1 + j) && isBid(x))) return false;
+        return firstOf(c[1]) === i;
+      };
       // 自分たちの1NTオープンに敵が人工的な2スーター（マルチランディーの2♣・2NT）で入ったときは、3NTにストッパーを求めない
       //   （1NTのオープナーはたいてい止めている。私の判断）
       const o1 = auction.findIndex(c => c !== 'P');
       const artTwo = auction[o1] === '1N' && mine(o1) && /^(2C|2N)$/.test(auction[o1 + 1] || '');
       const stopAll = artTwo || oppSuits.every(s => h.stopper(s));
       const gameNeed = s => (s === 'N' || isMaj(s)) ? 25 : 28;
-      const pts = `（自分${fmt(h.adj)}点＋パートナーの最低${fmt(pMin)}点）`;
+      const pts = pForced ? `（自分${fmt(h.adj)}点＋パートナーは自分のダブルへの強制された答え（0点のこともある）なので${fmt(pMin)}点くらいと見積もる）` : `（自分${fmt(h.adj)}点＋パートナーの最低${fmt(pMin)}点）`;
       // 自分がウィーク2・プリエンプトをオープンし、パートナーがまだビッドしていなければ、もう競らない（手を伝え終えている）
       {
         const myFirstBid = auction.find((c, i) => isBid(c) && seatAt(i) === me);
@@ -2644,6 +2658,58 @@
       const compete = (tag) => {
         // 最後のビッドが自分たちのもの（敵がパスで止まっている）なら、ゲームに届く強さのときだけ動く
         const onlyGame = !lastByOpp;
+        // パートナーがダブル2回の後に、自分のスート（強制された答え）を3の代に上げた（敵はパス）＝招待：5点以上か、キーカードとショートがあれば受ける
+        {
+          const pX = auction.filter((c, i) => mine(i) && seatAt(i) !== me && c === 'X').length;
+          const lc = ol >= 0 ? auction[ol] : null;
+          if (!lastByOpp && pX >= 2 && lc && seatAt(ol) !== me && isBid(lc) && isMaj(lc[1]) && levelOf(lc) === 3 && auction.some((c, i) => mine(i) && seatAt(i) === me && isBid(c) && c[1] === lc[1])) {
+            const t = lc[1], g = gameCall(t);
+            const kc = SUITS.filter(x => h.hand[x].includes('A')).length + (h.hand[t].includes('K') ? 1 : 0);
+            const short = SUITS.some(x => x !== t && !oppSuits.includes(x) && h.len[x] <= 1);
+            if ((h.adj >= 5 || (kc >= 1 && short)) && okA(g)) return out(g, `${tag}パートナーの${callText(lc)}はダブル2回の後の招待（パートナーは19〜21点くらい）。${h.adj >= 5 ? `5点以上（${fmt(h.adj)}点）` : 'キーカードとショート'}があるので${callText(g)}`);
+            return out('P', `${tag}パートナーの${callText(lc)}はダブル2回の後の招待。5点未満（${fmt(h.adj)}点）なのでパス`);
+          }
+        }
+        // パートナーがダブル2回の後に自分のスートでゲーム：2♣オープンよりさらに強い手。
+        //   キーカード（4枚のAと切り札のK）が1枚以上あり、示した枚数より多いサポートか、サイドのスートのショート（敵のスート以外）があればスラム
+        {
+          const pCalls = auction.map((c, i) => ({ c, i })).filter(x => mine(x.i) && seatAt(x.i) !== me && x.c !== 'P');
+          const last = pCalls[pCalls.length - 1];
+          if (!lastByOpp && last && last.i === ol && pCalls.filter(x => x.c === 'X').length >= 2 && isBid(last.c) && last.c[1] !== 'N'
+            && levelOf(last.c) >= gameLevel(last.c[1]) && levelOf(last.c) <= 5) {
+            const t = last.c[1], myBidT = auction.findIndex((c, i) => mine(i) && seatAt(i) === me && isBid(c) && c[1] === t);
+            if (myBidT >= 0) {
+              const kc = SUITS.filter(x => h.hand[x].includes('A')).length + (h.hand[t].includes('K') ? 1 : 0);
+              const shownLen = 4, extra = h.len[t] > shownLen;
+              const short = SUITS.find(x => x !== t && !oppSuits.includes(x) && h.len[x] <= 1);
+              const slamC = '6' + t;
+              const why = `パートナーはダブル2回の後に${callText(last.c)}で、2♣オープンよりさらに強い手を示した。`;
+              if (kc >= 1 && (extra || short) && okA(slamC))
+                return out(slamC, `${tag}${why}キーカード${kc}枚と${extra ? `${T(t)}${h.len[t]}枚（示した${shownLen}枚より多いサポート）` : `${T(short)}のショート`}があるのでスラム（${callText(slamC)}）`);
+              return out('P', `${tag}${why}キーカード1枚と余分なサポートかショートがあればスラムだが、${kc ? '余分なサポートもショートもない' : 'キーカードがない'}のでパス`);
+            }
+          }
+        }
+        // 自分たちの1Mオープンにパートナーが1NTと答え、敵が割り込んだ後にパートナーが2の代で言ったニュースート＝6枚以上
+        //   （5枚で6〜12点なら1NTの後にわざわざ言わない）。敵が止まっていれば、オープナーはダミーポイントで招待・ゲームを決める
+        if (!lastByOpp && ol >= 0 && sixAfter1N(ol)) {
+          const t = auction[ol][1], g = gameCall(t), c3 = cheapOf(t);
+          if (seatAt(ol) !== me && h.len[t] >= 2) {
+            const dpS = h.dp(t, 6);
+            if (dpS >= 19 && okA(g)) return out(g, `${tag}パートナーの${callText(auction[ol])}は${T(t)}6枚以上（1NTの後に言ったスート）。${h.len[t]}枚のサポートでダミーポイント${fmt(dpS)}点なのでゲーム`);
+            if (dpS >= (h.len[t] >= 3 ? 13 : 15) && c3 && levelOf(c3) === 3 && rankOf(c3) < rankOf(g))
+              return out(c3, `${tag}パートナーの${callText(auction[ol])}は${T(t)}6枚以上（1NTの後に言ったスート）。${h.len[t]}枚のサポートでダミーポイント${fmt(dpS)}点なので${callText(c3)}で招待`);
+          }
+        }
+        // 自分が1NTの後に言った6枚のスートを、パートナーが3の代に上げた（敵はパス）＝招待：上の方なら受ける
+        if (!lastByOpp && ol >= 0 && seatAt(ol) !== me && isBid(auction[ol]) && levelOf(auction[ol]) === 3) {
+          const t = auction[ol][1], mi = auction.findIndex((c, i) => mine(i) && seatAt(i) === me && isBid(c) && c[1] === t);
+          if (mi >= 0 && sixAfter1N(mi) && isMaj(t)) {
+            const g = gameCall(t);
+            if (h.adj >= 9 && okA(g)) return out(g, `${tag}パートナーの${callText(auction[ol])}は招待。1NT（6〜12点）の上の方（${fmt(h.adj)}点）なので${callText(g)}`);
+            return out('P', `${tag}パートナーの${callText(auction[ol])}は招待。1NT（6〜12点）の下の方（${fmt(h.adj)}点）なのでパス`);
+          }
+        }
         // フィットしたスート（メジャー優先、長い方）
         const fits = SUITS.filter(s => pSuits.includes(s) && fitLen(s) >= 8 && h.len[s] >= 3).sort((a, b) => fitLen(b) - fitLen(a) || (isMaj(b) - isMaj(a)));
         // パートナーのオーバーコールにまだ自分が何も言っていない：サポートのあるインビテーション以上（ダミーポイント10点以上）は、
@@ -2653,7 +2719,15 @@
           if (dp >= 10 && tot < 25 && cue && levelOf(cue) <= 3 && rankOf(cue) < rankOf(g)) return out(cue, `${tag}パートナーの${T(pOC)}（オーバーコール）に${h.len[pOC]}枚のサポートがあり、インビテーション以上の強さ（ダミーポイント${fmt(dp)}点）なので、敵のオープンのスートのキュービッド（${callText(cue)}）`);
         }
         for (const s of fits) {
-          if (tot >= gameNeed(s) && okA(gameCall(s)) && levelOf(cheapOf(s)) <= gameLevel(s)) return out(gameCall(s), `${tag}${T(s)}に${fitLen(s)}枚以上のフィットがあり、ゲームの強さ${pts}があるので${callText(gameCall(s))}`);
+          // パートナーの答えが強制（0点のこともある）でも、自分だけで2♣オープン以上の強さ（22点以上）があり9枚以上のフィットならゲーム
+          if (pForced && h.adj >= 22 && fitLen(s) >= 9 && okA(gameCall(s)) && levelOf(cheapOf(s)) <= gameLevel(s))
+            return out(gameCall(s), `${tag}パートナーの${T(s)}は自分のダブルへの答え（0点のこともある）だが、自分だけで2♣オープン以上の強さ（${fmt(h.adj)}点）があり、${T(s)}に${fitLen(s)}枚以上のフィットがあるのでゲーム（${callText(gameCall(s))}）`);
+          // ダブル2回の後のゲームは2♣オープンより強い手（22点以上）を示すので、それより弱ければメジャーは3の代で招待にとどめる
+          if (pForced && dblTwice && h.adj < 22) {
+            const c3 = cheapOf(s);
+            if (isMaj(s) && tot >= gameNeed(s) && c3 && levelOf(c3) === 3 && rankOf(c3) < rankOf(gameCall(s)))
+              return out(c3, `${tag}${T(s)}に${fitLen(s)}枚以上のフィット。ダブル2回の後のゲームは2♣オープンより強い手（22点以上）を示すので、${fmt(h.adj)}点では${callText(c3)}で招待`);
+          } else if (tot >= gameNeed(s) && okA(gameCall(s)) && levelOf(cheapOf(s)) <= gameLevel(s)) return out(gameCall(s), `${tag}${T(s)}に${fitLen(s)}枚以上のフィットがあり、ゲームの強さ${pts}があるので${callText(gameCall(s))}`);
           const c = cheapOf(s);
           if (c && !onlyGame && h.adj >= 6 && affordable(c) && !(ourLast && ourLast[1] === s && levelOf(ourLast) >= levelOf(c)))
             return out(c, `${tag}${T(s)}に${fitLen(s)}枚以上のフィットがあるので、トータルトリックの考え方で${callText(c)}まで競る`);
@@ -4846,7 +4920,12 @@
   R(nt1Ext('2C', '2D'), '2Y', (h, c) => isMaj(c.b.Y) && h.len[c.b.Y] === 5, (b) => ({ [b.Y]: [5, 5], hcp: [11, 12.99] }), '5枚のメジャーで11〜12点なので2のレベルで招待（3枚サポートを聞く）');
   R(nt1Ext('2C', '2D'), '2H', (h, c) => c.b.Y !== 'H' && h.len.H >= 4, { H: [4, 13], hcp: [11, 12.99] }, 'ハート4枚で11〜12点なので2♥で招待');
   R(nt1Ext('2C', '2D'), '2S', (h, c) => c.b.Y !== 'S' && h.len.S >= 4, { S: [4, 13], hcp: [11, 12.99] }, 'スペード4枚で11〜12点なので2♠で招待');
-  R(nt1Ext('2C', '2D'), '3X', (h, c) => !isMaj(c.b.X) && h.len[c.b.X] >= 4, (b) => ({ [b.X]: [4, 13], hcp: [11, 12.99] }), 'オープナーのマイナーに4枚以上のサポートがある11〜12点なので3のレベルで招待');
+  // 3m＝マイナー6枚以上の招待。オープナーのマイナーなら♣5枚以上・♦4枚以上
+  const mNeed = (m, b) => m === b.X ? (m === 'C' ? 5 : 4) : 6;
+  for (const m of ['D', 'C']) {
+    R(nt1Ext('2C', '2D'), '3' + m, (h, c) => h.len[m] >= mNeed(m, c.b), (b) => ({ [m]: [mNeed(m, b), 13], hcp: [11, 12.99] }),
+      (h, c) => m === c.b.X ? `オープナーの${JA_SUIT[m]}に${h.len[m]}枚のサポート（${m === 'C' ? '5' : '4'}枚以上）がある11〜12点なので3${SYM[m]}で招待` : `${JA_SUIT[m]}${h.len[m]}枚（6枚以上）の11〜12点なので3${SYM[m]}で招待`);
+  }
   R(nt1Ext('2C', '2D'), '2N', () => true, { hcp: [11, 12.99] }, 'メジャーで聞くことがない11〜12点なので2NTで招待');
   const ntMax = h => h.adj >= 13; // 1NTリビッド（11.5〜14点）の上の方
   for (const O of ['H', 'S']) {
@@ -4864,7 +4943,7 @@
   R(nt1Ext('2C', '2D', '*'), '4Y', (h, c) => inv3(h, c) && isMaj(c.b.Y) && ntMax(h), null, '上の方の点数なので招待を受けてゲーム');
   R(nt1Ext('2C', '2D', '*'), '3N', (h, c) => inv3(h, c) && ntMax(h), null, '上の方の点数なので招待を受けて3NT');
   R(nt1Ext('2C', '2D', '*'), 'P', inv3, null, '最低点なので招待を断ってパス');
-  const invX = (h, c) => c.seq[5] === '3' + c.b.X;
+  const invX = (h, c) => /^3[CD]$/.test(c.seq[5]); // マイナーの3の代の招待（オープナーのマイナーへのサポートか、6枚以上のマイナー）
   R(nt1Ext('2C', '2D', '*'), '3N', (h, c) => invX(h, c) && ntMax(h), null, '上の方の点数なので招待を受けて3NT');
   R(nt1Ext('2C', '2D', '*'), 'P', invX, null, '最低点なので招待を断ってパス');
   R(nt1Ext('2C', '2D', '*', '*'), 'P', () => true, null, 'オープナーが招待への答えを出したのでパス');
