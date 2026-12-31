@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const ENGINE_VERSION = '0.40.0';
+  const ENGINE_VERSION = '0.40.1';
   const SUITS = ['S', 'H', 'D', 'C'];           // 表示順（♠♥♦♣）
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];     // ビッドの順位
   const RANKS = 'AKQJT98765432';
@@ -2714,6 +2714,12 @@
       }
       // RKCB（4NT）の後のQアスク・Kアスクとその答えは、敵が割り込んでも約束どおり使う（決めた切り札でプレイするため）
       if (ctx.slam && ctx.slam.rk && r.ruleId === 'slam' && okA(c)) return r;
+      // 1NTリビッドの後の2NT（3♣を強制）とその答えの3♣：敵がダブルしただけ（ビッドしていない）なら約束どおり使う。敵がビッドしていれば使わない
+      const puppet = (c === '2N' && nt1Seq(seq)) || (c === '3C' && nt1Ext('2N')(seq));
+      if (puppet) {
+        if (okA(c) && !auction.some((x, i) => !mine(i) && isBid(x))) return { ...r, why: `敵はダブルしただけなので約束どおり${callText(c)}：${r.why}`, ruleId: r.ruleId || 'late' };
+        if (c === '2N') { const x = compete('2NT（3♣を強制）は、敵がビッドした後は使わない。'); return { ...x, why: x.why + base }; }
+      }
       if (natural(c)) {
         if (okA(c)) return { ...r, why: `敵が割り込んだが、ナチュラルなビッドなのでフリーランと同じく${callText(c)}：${r.why}`, ruleId: r.ruleId || 'late' };
         const c2 = cheapOf(c[1]);
@@ -4814,8 +4820,12 @@
     const O = Y === 'S' ? 'H' : null; // ♠5枚・♥4枚以上の弱い手の2♥（低いランクへ下りるサインオフ）
     if (O && h.len[Y] >= 5 && h.len[O] >= 4 && legal('2' + O, c.seq)) return { call: '2' + O, why: `${JA_SUIT[Y]}5枚・${JA_SUIT[O]}4枚以上の弱い手なので2${SYM[O]}（5-4以上のサインオフ）` };
     if (h.len[Y] >= 6 && Y !== 'D') return { call: '2' + Y, why: `${JA_SUIT[Y]}6枚以上で弱いので2${SYM[Y]}で止める` };
+    // 弱いクラブの長い手：2NT（3♣を強制）から3♣で止める。1♣オープンなら5枚以上、1♦・1♥オープンなら6枚以上
+    const cNeed = X === 'C' ? 5 : 6;
+    if (h.len.C >= cNeed && legal('2N', c.seq)) return { call: '2N', why: `インビテーション未満でクラブ${h.len.C}枚（${X === 'C' ? '1♣オープンなので5枚以上' : '6枚以上'}）なので、2NT（オープナーに3♣を強制）から3♣で止める` };
     return { call: 'P', why: 'ゲームの可能性がないのでパス' };
   }, (call, b) => {
+    if (call === '2N') return { shows: { C: [b.X === 'C' ? 5 : 6, 13], hcp: [0, 10.49] }, force: 1 };
     if (call === '2C') return { shows: { hcp: [0, 12.99] }, force: 1 };
     if (call === '2D') return { shows: { hcp: [13, 37] }, force: 'GF' };
     if (call === '3' + b.Y) return { shows: { [b.Y]: [6, 13], hcp: [17, 37], agree: b.Y, interest: true }, force: 'GF' };
@@ -4826,6 +4836,9 @@
   R(seq => seq.length === 4 && nt1Seq(seq.slice(0, 3)) && (seq[3] === '2' + seq[1][1] && seq[1][1] !== 'D' || (seq[1] === '1S' && seq[3] === '2H')) ? {} : null,
     'P', () => true, null, 'レスポンダーのサインオフ（インビテーションの強さはない）なのでパス');
   R(nt1Ext('2C'), '2D', () => true, null, '2♣は2♦を強制するビッド（2ウェイ・チェックバック）なので2♦');
+  // 2NT：3♣を強制（レスポンダーは弱いクラブの長い手。招待はすべて2♣・2♦から）
+  R(nt1Ext('2N'), '3C', () => true, null, '2NTは3♣を強制するビッド（レスポンダーはクラブが長く弱い手。招待は2ウェイ・チェックバックから）なので3♣');
+  R(nt1Ext('2N', '3C'), 'P', () => true, null, 'クラブが長く弱い手なので3♣で止める');
   // 2♣-2♦ のあと（11〜12点の招待、または弱いダイヤでパス）
   const cbInv = (h, c) => h.len[c.b.Y] >= 6 ? h.dpLong(c.b.Y, 2.5) : h.adj;
   R(nt1Ext('2C', '2D'), 'P', (h, c) => cbInv(h, c) < 10.5, null, 'ダイヤが長く弱いので2♦で止める');
